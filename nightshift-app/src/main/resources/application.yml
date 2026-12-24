@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: nightshift
+  datasource:
+    url: ${NIGHTSHIFT_DB_URL:jdbc:postgresql://localhost:5432/nightshift}
+    username: ${NIGHTSHIFT_DB_USER:nightshift}
+    password: ${NIGHTSHIFT_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 16
+  batch:
+    job:
+      enabled: false  # jobs are started on request, never just because the application starts
+    jdbc:
+      table-prefix: batch.BATCH_
+      initialize-schema: never  # Flyway owns every table, see ADR-0002
+
+nightshift:
+  data-directory: ./runtime/data

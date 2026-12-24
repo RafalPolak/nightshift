@@ -1,0 +1,8 @@
+[{"registerId":"R01","tenderType":"CARD","amount":2721.27,"transactionCount":38,"terminalBatchRef":"B202612160005R01"},
+ {"registerId":"R01","tenderType":"CASH","amount":1924.14,"transactionCount":17,"terminalBatchRef":null},
+ {"registerId":"R01","tenderType":"VOUCHER","amount":179.79,"transactionCount":2,"terminalBatchRef":null},
+ {"registerId":"R02","tenderType":"CARD","amount":3185.75,"transactionCount":34,"terminalBatchRef":"B202612160005R02"},
+ {"registerId":"R02","tenderType":"CASH","amount":2318.94,"transactionCount":30,"terminalBatchRef":null},
+ {"registerId":"R03","tenderType":"CARD","amount":2664.06,"transactionCount":32,"terminalBatchRef":"B202612160005R03"},
+ {"registerId":"R03","tenderType":"CASH","amount":1789.54,"transactionCount":22,"terminalBatchRef":null},
+ {"registerId":"R03","tenderType":"VOUCHER","amount":7.29,"transactionCount":1,"terminalBatchRef":null}]

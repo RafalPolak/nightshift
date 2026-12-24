@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 and 1 done** · last updated 2026-12-24
+> Status: **approved, phases 0 to 2 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -81,7 +81,7 @@ POS or ERP integrations.
 ```
 Business day:  OPEN → INTAKE_DONE → IMPORTED → RECONCILED → POSTED → EXPORTED → CLOSED
                                                                               └→ CLOSED_WITH_EXCEPTIONS
-               (any state) → FAILED   (restartable)
+               A failed run leaves the day in the status it has reached; Spring Batch knows what failed.
 
 Store-day:     EXPECTED → RECEIVED → VALIDATED → IMPORTED → RECONCILED → POSTED
                         ↘ LATE (carried over to the next run)   ↘ QUARANTINED
@@ -92,9 +92,9 @@ Store-day:     EXPECTED → RECEIVED → VALIDATED → IMPORTED → RECONCILED �
 | Schema | Tables | Purpose |
 |---|---|---|
 | `batch` | `BATCH_JOB_INSTANCE`, `BATCH_JOB_EXECUTION`, … (prefix `batch.BATCH_`) | Spring Batch metadata |
-| `ops` | `business_day`, `store_day_status`, `file_registry` (sha256 unique), `reject_record` | Operational state, idempotency, audit |
+| `ops` | `business_day`, `store_day_status`, `file_registry`, `reject_record` | Operational state, idempotency, audit |
 | `staging` | `sales_line`, `inventory_count`, `tender` | Landing area per business date, purged by housekeeping |
-| `central` | `store`, `product`, `stock_position`, `daily_sales_fact`, `store_day_summary`, `recon_discrepancy`, `gl_journal_line` | System of record |
+| `central` | `tax_code`, `store`, `product`, `stock_position`, `daily_sales_fact`, `store_day_summary`, `recon_discrepancy` | System of record |
 
 One `DataSource` and one `JdbcTransactionManager` mean that each chunk's business writes and Spring
 Batch's checkpoint commit in **the same transaction**. No two-phase commit is needed, and restart is exact.
@@ -247,7 +247,7 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 **1. `masterDataSyncJob`** (generic)
 - Steps: `stores` → `products` → `deactivateMissingProducts` (SQL tasklet) → `openingStock` (optional; `NOOP` when the file is absent).
 - Upserts on natural keys. Products missing from today's catalogue are soft-deactivated, not deleted.
-- Rejects: invalid tax code, negative price, unknown supplier.
+- Rejects: invalid tax code, negative price.
 
 **2. `storeFileIntakeJob`** (bespoke: `StoreFileIntakeJobConfig`)
 - `discoverFiles` (tasklet) scans `inbox/{date}/*` against the active stores.
@@ -321,10 +321,10 @@ replenishment proposals) to show that a new import, reconciliation or export job
 
 | Defect | Store | Expected handling |
 |---|---|---|
-| 12 malformed sales lines (bad price, negative quantity on SALE, unknown SKU) | 0001, 0002 | Skipped and written to `ops.reject_record` and `REJECTS_{d}.csv`; job ends `COMPLETED_WITH_SKIPS` |
+| 12 additional sales lines that cannot be accepted (bad price, negative quantity, unknown SKU, duplicate and others) | 0001, 0002 | Skipped and written to `ops.reject_record` and `REJECTS_{d}.csv`; job ends `COMPLETED_WITH_SKIPS` |
 | Checksum mismatch on inventory file | 0006 | Quarantined; inventory reconciliation reports `NOT_COUNTED`; book stock kept |
 | Tender file missing (late store) | 0004 | `PARTIAL` completeness; day ends `CLOSED_WITH_EXCEPTIONS`; store carried over |
-| Day-1 file sent again (same sha256) | 0002 | Detected as a duplicate and ignored |
+| Day-1 sales file sent again (same sha256) | 0002 | Detected as a duplicate and ignored |
 | Cash short by 37.40 EUR on register 2 | 0002 | `CASH_SHORT` discrepancy |
 | Shrinkage on 3 SKUs | 0003 | `SHRINKAGE` with value at cost |
 
@@ -399,7 +399,7 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 | Architecture | ArchUnit | Module dependency rule, no field injection, no retail types in the framework, no `System.out`, jobs only through the factory or a `*JobConfig` class |
 | Container smoke | `scripts/smoke-test` | `compose up`, trigger EOD, wait for COMPLETED, assert outbox files |
 
-- **Gate:** JaCoCo `check` in `verify` for each module: **line ≥ 95%, branch ≥ 90%**. The only exclusion is `NightshiftApplication.main`.
+- **Gate:** JaCoCo `check` in `verify` for each module: **line ≥ 95%, branch ≥ 90%**. Nothing is excluded.
 - The gate is active from phase 0, so coverage never has to catch up later. A module with code but no tests counts as 0%; JaCoCo alone would skip the check.
 - `./mvnw verify` needs Docker for Testcontainers; Docker 29.9 is available on this machine.
 - **Optional:** a PIT mutation-testing profile (`-Pmutation`) to show that tests check behaviour rather than just running lines.
@@ -442,7 +442,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 |---|---|---|
 | 0. Scaffold ✅ | Maven wrapper, parent POM + 2 modules, Spotless, Enforcer, JaCoCo gate, `.gitignore`, `.editorconfig`, `.gitattributes`, README skeleton, ADR-0001 (blueprints), ADR-0002 (single DB and transaction manager), ADR-0003 (idempotency and restart) | The empty build passes on JDK 25 and 26, and every gate is shown to fail when violated |
 | 1. Framework ✅ | All `dev.nightshift.framework` packages + unit tests; a short check against the real Batch 6.1.1 API | Framework module coverage ≥ 95%; restart, rerun and retry are proven on PostgreSQL |
-| 2. App foundation | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested |
+| 2. App foundation ✅ | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested; an independent audit of the sample data finds exactly the planted defects |
 | 3. Ingestion | Jobs 1–5 + integration tests | All scenarios pass per job |
 | 4. Reconcile, consolidate, export | Jobs 6–9 + golden files | All scenarios pass per job |
 | 5. Orchestration | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | Golden files match |

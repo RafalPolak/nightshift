@@ -1,0 +1,121 @@
+sku,name,category,supplierId,unitCost,retailPrice,taxCode,reorderPoint,active
+GRO-0001,Basmati Rice,Grocery,SUP-0011,4.87,7.39,REDUCED,40,true
+GRO-0002,Penne Pasta,Grocery,SUP-0011,9.68,17.29,REDUCED,50,true
+GRO-0003,Olive Oil,Grocery,SUP-0001,12.07,21.89,REDUCED,40,true
+GRO-0004,Sea Salt,Grocery,SUP-0006,4.41,6.09,REDUCED,40,true
+GRO-0005,Black Pepper,Grocery,SUP-0004,1.45,1.99,REDUCED,30,true
+GRO-0006,Plain Flour,Grocery,SUP-0012,8.33,12.79,REDUCED,20,true
+GRO-0007,Oat Flakes,Grocery,SUP-0004,8.10,14.99,REDUCED,40,true
+GRO-0008,Red Lentils,Grocery,SUP-0009,6.08,8.59,REDUCED,40,true
+GRO-0009,Chickpeas,Grocery,SUP-0010,3.45,5.69,REDUCED,50,true
+GRO-0010,Tomato Passata,Grocery,SUP-0012,10.12,16.49,REDUCED,40,true
+GRO-0011,Peanut Butter,Grocery,SUP-0001,11.26,18.59,REDUCED,40,true
+GRO-0012,Honey,Grocery,SUP-0012,9.43,14.49,REDUCED,40,true
+GRO-0013,Strawberry Jam,Grocery,SUP-0002,2.19,3.89,REDUCED,40,true
+GRO-0014,Sunflower Seeds,Grocery,SUP-0011,4.53,7.29,REDUCED,30,true
+GRO-0015,Brown Sugar,Grocery,SUP-0008,8.70,13.19,REDUCED,40,true
+BEV-0001,Orange Juice,Beverages,SUP-0005,5.07,9.49,STANDARD,50,true
+BEV-0002,Apple Juice,Beverages,SUP-0009,8.20,14.89,STANDARD,20,true
+BEV-0003,Sparkling Water,Beverages,SUP-0010,3.13,4.09,STANDARD,30,true
+BEV-0004,Still Water,Beverages,SUP-0006,7.59,14.09,STANDARD,30,true
+BEV-0005,Cola,Beverages,SUP-0003,8.56,15.99,STANDARD,20,true
+BEV-0006,Lemonade,Beverages,SUP-0007,5.13,9.69,STANDARD,50,true
+BEV-0007,Iced Tea,Beverages,SUP-0009,10.61,19.89,STANDARD,40,true
+BEV-0008,Green Tea,Beverages,SUP-0008,6.78,8.99,STANDARD,40,true
+BEV-0009,Black Tea,Beverages,SUP-0006,6.83,11.29,STANDARD,50,true
+BEV-0010,Ground Coffee,Beverages,SUP-0008,10.85,15.29,STANDARD,30,true
+BEV-0011,Espresso Beans,Beverages,SUP-0005,8.60,13.29,STANDARD,30,true
+BEV-0012,Hot Chocolate,Beverages,SUP-0006,9.59,17.29,STANDARD,50,true
+BEV-0013,Ginger Ale,Beverages,SUP-0010,0.41,0.79,STANDARD,20,true
+BEV-0014,Tonic Water,Beverages,SUP-0002,10.94,19.29,STANDARD,50,true
+BEV-0015,Elderflower Syrup,Beverages,SUP-0010,4.68,7.39,STANDARD,20,true
+BAK-0001,Rye Bread,Bakery,SUP-0012,10.39,16.59,REDUCED,30,true
+BAK-0002,Wheat Bread,Bakery,SUP-0003,1.17,1.59,REDUCED,50,true
+BAK-0003,Baguette,Bakery,SUP-0009,1.36,2.09,REDUCED,50,true
+BAK-0004,Bagel,Bakery,SUP-0005,11.86,17.99,REDUCED,40,true
+BAK-0005,Croissant,Bakery,SUP-0003,10.42,17.99,REDUCED,40,true
+BAK-0006,Cinnamon Roll,Bakery,SUP-0010,3.72,5.09,REDUCED,30,true
+BAK-0007,Muffin,Bakery,SUP-0001,3.99,7.19,REDUCED,40,true
+BAK-0008,Pretzel,Bakery,SUP-0003,8.56,12.99,REDUCED,40,true
+BAK-0009,Ciabatta,Bakery,SUP-0012,7.88,13.89,REDUCED,50,true
+BAK-0010,Toast Bread,Bakery,SUP-0012,9.23,14.89,REDUCED,40,true
+BAK-0011,Apple Pie,Bakery,SUP-0002,5.04,8.59,REDUCED,20,true
+BAK-0012,Cheesecake,Bakery,SUP-0003,6.69,11.19,REDUCED,30,true
+BAK-0013,Brownie,Bakery,SUP-0003,4.67,6.69,REDUCED,30,true
+BAK-0014,Oat Cookie,Bakery,SUP-0001,4.31,5.99,REDUCED,40,true
+BAK-0015,Rusk,Bakery,SUP-0010,12.00,20.69,REDUCED,30,true
+DAI-0001,Whole Milk,Dairy,SUP-0007,12.04,18.59,REDUCED,30,true
+DAI-0002,Skimmed Milk,Dairy,SUP-0008,4.74,8.19,REDUCED,20,true
+DAI-0003,Butter,Dairy,SUP-0001,10.91,18.79,REDUCED,50,true
+DAI-0004,Gouda,Dairy,SUP-0004,7.22,9.69,REDUCED,30,true
+DAI-0005,Cheddar,Dairy,SUP-0006,10.42,15.29,REDUCED,50,true
+DAI-0006,Mozzarella,Dairy,SUP-0011,5.35,7.59,REDUCED,30,true
+DAI-0007,Feta,Dairy,SUP-0010,1.56,2.59,REDUCED,20,true
+DAI-0008,Cream Cheese,Dairy,SUP-0006,9.07,16.69,REDUCED,30,true
+DAI-0009,Plain Yoghurt,Dairy,SUP-0010,7.96,11.89,REDUCED,30,true
+DAI-0010,Fruit Yoghurt,Dairy,SUP-0011,10.61,19.09,REDUCED,30,true
+DAI-0011,Kefir,Dairy,SUP-0003,2.23,3.89,REDUCED,30,true
+DAI-0012,Sour Cream,Dairy,SUP-0011,5.05,8.39,REDUCED,30,true
+DAI-0013,Whipping Cream,Dairy,SUP-0006,0.70,1.09,REDUCED,40,true
+DAI-0014,Cottage Cheese,Dairy,SUP-0010,8.49,14.09,REDUCED,40,true
+DAI-0015,Parmesan,Dairy,SUP-0009,10.25,13.89,REDUCED,40,true
+HOU-0001,Dish Soap,Household,SUP-0001,10.95,19.29,STANDARD,30,true
+HOU-0002,Laundry Powder,Household,SUP-0004,9.00,12.49,STANDARD,20,true
+HOU-0003,Sponge Pack,Household,SUP-0002,8.72,14.89,STANDARD,40,true
+HOU-0004,Bin Bags,Household,SUP-0008,9.01,16.19,STANDARD,30,true
+HOU-0005,Paper Towels,Household,SUP-0003,4.82,8.09,STANDARD,20,true
+HOU-0006,Glass Cleaner,Household,SUP-0004,0.75,1.49,STANDARD,20,true
+HOU-0007,Floor Cleaner,Household,SUP-0007,7.42,11.09,STANDARD,30,true
+HOU-0008,Light Bulb,Household,SUP-0002,3.04,4.59,STANDARD,30,true
+HOU-0009,Batteries AA,Household,SUP-0002,8.54,14.79,STANDARD,30,true
+HOU-0010,Candles,Household,SUP-0002,9.92,15.49,STANDARD,30,true
+HOU-0011,Matches,Household,SUP-0005,9.03,16.59,STANDARD,30,true
+HOU-0012,Clothes Pegs,Household,SUP-0011,8.87,14.19,STANDARD,50,true
+HOU-0013,Baking Paper,Household,SUP-0007,3.04,4.19,STANDARD,30,true
+HOU-0014,Foil,Household,SUP-0011,8.06,12.89,STANDARD,20,true
+HOU-0015,Freezer Bags,Household,SUP-0005,10.33,15.29,STANDARD,40,true
+COS-0001,Shampoo,Cosmetics,SUP-0010,8.15,11.49,STANDARD,20,true
+COS-0002,Conditioner,Cosmetics,SUP-0007,11.96,19.09,STANDARD,30,true
+COS-0003,Shower Gel,Cosmetics,SUP-0003,3.72,6.69,STANDARD,40,true
+COS-0004,Hand Soap,Cosmetics,SUP-0004,4.71,7.09,STANDARD,50,true
+COS-0005,Toothpaste,Cosmetics,SUP-0005,6.51,10.49,STANDARD,50,true
+COS-0006,Toothbrush,Cosmetics,SUP-0001,9.04,12.39,STANDARD,40,true
+COS-0007,Hand Cream,Cosmetics,SUP-0011,2.36,4.09,STANDARD,40,true
+COS-0008,Face Cream,Cosmetics,SUP-0001,3.83,6.09,STANDARD,30,true
+COS-0009,Sun Lotion,Cosmetics,SUP-0004,7.20,9.89,STANDARD,30,true
+COS-0010,Lip Balm,Cosmetics,SUP-0010,4.78,6.79,STANDARD,30,true
+COS-0011,Deodorant,Cosmetics,SUP-0003,11.56,15.79,STANDARD,40,true
+COS-0012,Cotton Pads,Cosmetics,SUP-0010,9.40,14.49,STANDARD,50,true
+COS-0013,Razor,Cosmetics,SUP-0012,3.88,6.89,STANDARD,30,true
+COS-0014,Shaving Foam,Cosmetics,SUP-0011,11.17,16.59,STANDARD,50,true
+COS-0015,Nail File,Cosmetics,SUP-0012,8.64,14.59,STANDARD,40,true
+STA-0001,Notebook,Stationery,SUP-0007,10.83,18.79,STANDARD,40,true
+STA-0002,Ballpoint Pen,Stationery,SUP-0008,7.93,10.49,STANDARD,40,true
+STA-0003,Pencil Set,Stationery,SUP-0004,10.88,19.39,STANDARD,20,true
+STA-0004,Eraser,Stationery,SUP-0003,7.88,14.19,STANDARD,20,true
+STA-0005,Ruler,Stationery,SUP-0008,11.29,20.79,STANDARD,40,true
+STA-0006,Stapler,Stationery,SUP-0011,0.69,1.19,STANDARD,30,true
+STA-0007,Paper Clips,Stationery,SUP-0009,0.68,0.99,STANDARD,30,true
+STA-0008,Sticky Notes,Stationery,SUP-0011,5.33,7.79,STANDARD,30,true
+STA-0009,Highlighter,Stationery,SUP-0007,4.02,7.09,STANDARD,50,true
+STA-0010,Envelopes,Stationery,SUP-0007,5.41,10.29,STANDARD,40,true
+STA-0011,Glue Stick,Stationery,SUP-0012,8.69,15.59,STANDARD,40,true
+STA-0012,Scissors,Stationery,SUP-0001,3.28,5.89,STANDARD,50,true
+STA-0013,Folder,Stationery,SUP-0002,0.98,1.79,STANDARD,20,true
+STA-0014,Calendar,Stationery,SUP-0006,12.20,20.19,STANDARD,30,true
+STA-0015,Marker,Stationery,SUP-0005,9.12,15.59,STANDARD,20,true
+BOO-0001,City Guide,Books,SUP-0011,10.25,16.29,ZERO,40,true
+BOO-0002,Cookbook,Books,SUP-0008,4.07,6.99,ZERO,30,true
+BOO-0003,Crime Novel,Books,SUP-0008,3.03,5.39,ZERO,50,true
+BOO-0004,Atlas,Books,SUP-0008,2.58,4.29,ZERO,50,true
+BOO-0005,Picture Book,Books,SUP-0012,11.88,19.19,ZERO,50,true
+BOO-0006,Poetry,Books,SUP-0008,7.16,10.49,ZERO,30,true
+BOO-0007,Dictionary,Books,SUP-0010,4.84,6.39,ZERO,40,true
+BOO-0008,Travel Stories,Books,SUP-0009,2.94,4.19,ZERO,50,true
+BOO-0009,Biography,Books,SUP-0004,7.42,10.39,ZERO,50,true
+BOO-0010,Garden Guide,Books,SUP-0011,9.43,12.59,ZERO,40,true
+BOO-0011,Puzzle Book,Books,SUP-0003,12.37,16.09,ZERO,20,true
+BOO-0012,Short Stories,Books,SUP-0002,11.46,18.39,ZERO,30,true
+BOO-0013,History Book,Books,SUP-0005,10.04,17.99,ZERO,50,true
+BOO-0014,Science Book,Books,SUP-0010,5.55,8.79,ZERO,20,true
+BOO-0015,Fairy Tales,Books,SUP-0005,3.76,6.69,ZERO,50,true

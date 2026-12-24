@@ -3,9 +3,10 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phases 0 and 1 of 8 are done: the build with its quality gates, and the generic framework the jobs are
-> made of. There are no retail jobs yet. The [implementation plan](docs/PLAN.md) describes the ten jobs and the order in
-> which they arrive.
+> **Status:** phases 0 to 2 of 8 are done: the build with its quality gates, the generic framework the jobs are made of,
+> and the base of the application with its database schema and example data. There are no retail jobs yet, so starting
+> the application does nothing useful so far. The [implementation plan](docs/PLAN.md) describes the ten jobs and the
+> order in which they arrive.
 
 ## Requirements
 
@@ -65,6 +66,9 @@ piece of work.
 |---|---|
 | [`nightshift-framework`](nightshift-framework) | Generic building blocks for batch jobs, free of retail concepts |
 | [`nightshift-app`](nightshift-app) | The retail domain, the ten jobs and their operations surface |
+
+[`sample-data`](sample-data) holds the files of six stores for two business days, including planted defects, and explains
+how to generate more.
 
 ## Documentation
 

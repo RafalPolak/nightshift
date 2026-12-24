@@ -1,0 +1,10 @@
+{
+  "storeId": "0005",
+  "businessDate": "2026-12-16",
+  "generatedAt": "2026-12-16T21:15:00Z",
+  "files": [
+    {"type":"SALES","name":"SALES_0005_20261216.dat","sha256":"89902ff9ad5c621852c25e583fb1a0fc975d368bb61e3de9e773a8c13d6ab61e","recordCount":704},
+    {"type":"INVENTORY","name":"INVENTORY_0005_20261216.csv","sha256":"0d30fed5745296a4079d70905e31f0ec4fd5e436383cf9b90132b7236562242c","recordCount":120},
+    {"type":"TENDER","name":"TENDER_0005_20261216.json","sha256":"5e6636a36b4d2f5218ac59f94272b2d6d0354e50cc5caea914fd767cd923eadd","recordCount":8}
+  ]
+}

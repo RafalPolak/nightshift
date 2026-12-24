@@ -31,7 +31,9 @@ run a job again without creating duplicates or losing rows. There are two differ
 6. The mark contains the sha256 of the input file. A restart is refused when the file has changed, because continuing
    in the middle of a different file would mix the two.
 7. Jobs have no `JobParametersIncrementer`, and identifying parameters other than these two are refused.
-8. `ops.file_registry` stores the sha256 of every accepted file. A file that arrives twice is recognised and ignored.
+8. `ops.file_registry` stores the sha256 of every accepted file. A sales file that arrives twice is recognised by its
+   content and ignored. This works for sales only, whose transaction ids never repeat: a store that stays closed for two
+   days rightly sends the same stock count and an empty tender file twice.
 
 ## Consequences
 

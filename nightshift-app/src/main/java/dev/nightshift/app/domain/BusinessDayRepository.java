@@ -1,0 +1,63 @@
+package dev.nightshift.app.domain;
+
+import dev.nightshift.framework.params.BusinessDate;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.Optional;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Keeps the status of business days. */
+@Repository
+public class BusinessDayRepository {
+
+    private final JdbcClient jdbc;
+    private final Clock clock;
+
+    public BusinessDayRepository(JdbcClient jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    public Optional<BusinessDayStatus> findStatus(BusinessDate date) {
+        return jdbc.sql("SELECT status FROM ops.business_day WHERE business_date = :date")
+                .param("date", date.value())
+                .query(BusinessDayStatus.class)
+                .optional();
+    }
+
+    /** Starts the processing of a day. For a rerun, this also opens a closed day again. */
+    public void open(BusinessDate date) {
+        jdbc.sql("""
+                        INSERT INTO ops.business_day (business_date, status, opened_at) VALUES (:date, 'OPEN', :now)
+                        ON CONFLICT (business_date) DO UPDATE
+                        SET status = EXCLUDED.status, opened_at = EXCLUDED.opened_at, closed_at = NULL""")
+                .param("date", date.value())
+                .param("now", OffsetDateTime.now(clock))
+                .update();
+    }
+
+    /**
+     * Moves a day on to its next status.
+     *
+     * @throws IllegalStateException when the day is not in a status that allows this
+     */
+    public void moveTo(BusinessDate date, BusinessDayStatus next) {
+        int updated = jdbc.sql("""
+                        UPDATE ops.business_day
+                        SET status = :next, closed_at = CASE WHEN :closed THEN coalesce(closed_at, :now) END
+                        WHERE business_date = :date AND status IN (:predecessors)""")
+                .param("next", next.name())
+                .param("closed", next.isClosed())
+                .param("now", OffsetDateTime.now(clock))
+                .param("date", date.value())
+                .param(
+                        "predecessors",
+                        next.predecessors().stream().map(Enum::name).toList())
+                .update();
+        if (updated == 0) {
+            String current = findStatus(date).map(Enum::name).orElse("not opened");
+            throw new IllegalStateException("Business day " + date + " cannot become " + next + ", it is " + current);
+        }
+    }
+}
