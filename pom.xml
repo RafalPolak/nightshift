@@ -45,12 +45,16 @@
     <coverage.line.minimum>0.95</coverage.line.minimum>
     <coverage.branch.minimum>0.90</coverage.branch.minimum>
 
+    <archunit.version>1.5.1</archunit.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     <palantir-java-format.version>2.103.0</palantir-java-format.version>
 
     <!-- Filled in by jacoco:prepare-agent; empty when JaCoCo is skipped. -->
     <argLine/>
+
+    <!-- The Polish locale writes 37,40 for 37.40, so output that depends on the locale fails the tests. -->
+    <test.jvm.options>"-javaagent:${org.mockito:mockito-core:jar}" -Duser.language=pl -Duser.country=PL</test.jvm.options>
   </properties>
 
   <dependencyManagement>
@@ -59,6 +63,11 @@
         <groupId>dev.nightshift</groupId>
         <artifactId>nightshift-framework</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.tngtech.archunit</groupId>
+        <artifactId>archunit</artifactId>
+        <version>${archunit.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
@@ -173,7 +182,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
-          <argLine>@{argLine} "-javaagent:${org.mockito:mockito-core:jar}"</argLine>
+          <argLine>@{argLine} ${test.jvm.options}</argLine>
         </configuration>
       </plugin>
 
@@ -182,7 +191,7 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
         <configuration>
-          <argLine>@{argLine} "-javaagent:${org.mockito:mockito-core:jar}"</argLine>
+          <argLine>@{argLine} ${test.jvm.options}</argLine>
         </configuration>
       </plugin>
 

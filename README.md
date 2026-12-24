@@ -3,13 +3,14 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phase 0 of 8 is done. The build and its quality gates are in place; there are no batch jobs yet.
-> The [implementation plan](docs/PLAN.md) describes the ten jobs and the order in which they arrive.
+> **Status:** phases 0 and 1 of 8 are done: the build with its quality gates, and the generic framework the jobs are
+> made of. There are no retail jobs yet. The [implementation plan](docs/PLAN.md) describes the ten jobs and the order in
+> which they arrive.
 
 ## Requirements
 
 - JDK 25 or newer, with `JAVA_HOME` pointing to it
-- Docker, from phase 2 on (integration tests start PostgreSQL in a container)
+- Docker, running: the integration tests start PostgreSQL in a container
 
 Maven does not have to be installed. The included wrapper downloads a pinned version and verifies its checksum.
 
@@ -20,7 +21,7 @@ The commands are for PowerShell. On Linux and macOS use `./mvnw` instead of `.\m
 | Task | Command |
 |---|---|
 | Full build with all checks | `.\mvnw.cmd clean verify` |
-| Unit tests only | `.\mvnw.cmd test` |
+| Unit tests only, without Docker | `.\mvnw.cmd test` |
 | Format the code | `.\mvnw.cmd spotless:apply` |
 
 The coverage report of each module is written to `<module>/target/site/jacoco/index.html`.
@@ -34,7 +35,29 @@ The coverage report of each module is written to `<module>/target/site/jacoco/in
 - **Format:** palantir-java-format, checked by Spotless.
 - **Build rules:** JDK 25 or newer, Maven 3.9 or newer, no downgraded transitive dependencies, no JUnit 4.
 
-Unit tests are named `*Test`, integration tests `*IT`. Both count towards coverage.
+Unit tests are named `*Test`, integration tests `*IT`. Both count towards coverage. All tests run under a Polish locale,
+so that output depending on the locale of the server is noticed.
+
+## A job in one method
+
+Jobs are described with typed blueprints; `BlueprintJobFactory` turns them into Spring Batch jobs. This import reads one
+file per shop in parallel, rejects bad records one by one, continues after the last committed chunk when restarted, and
+replaces its own rows when rerun:
+
+```java
+Job orderImport = factory.create(new JobBlueprint("orderImportJob", "Orders of all shops",
+    FileImportStep.of(
+            "load",
+            OrderInput.class,                                  // record with Bean Validation annotations
+            date -> List.of(new InputFile("shop1", path, FileFormat.csv())),
+            (input, run) -> new OrderLine(run.businessDate().value(), run.requireKey(), input.orderNo()),
+            TableWrite.insert("order_line", OrderLine.class)
+                .replacing(Match.date("business_date"), Match.key("shop")))
+        .partitionedBy("shop")));
+```
+
+`ReconciliationStep` compares two queries key by key, `ExportStep` writes a query to a file, and `TaskStep` runs a single
+piece of work.
 
 ## Modules
 

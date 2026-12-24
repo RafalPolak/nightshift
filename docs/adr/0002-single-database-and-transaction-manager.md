@@ -24,6 +24,10 @@ that was already written or skips one that was not.
 - A restart continues exactly after the last committed chunk, without two-phase commit.
 - Files are not transactional, so this guarantee covers the database only. Output files are written under a temporary
   name and renamed when the step succeeds.
+- PostgreSQL refuses all further statements in a transaction after an error, and Spring Batch repeats a failed write in
+  the same transaction. Each write therefore runs behind a savepoint; without it a retry could never succeed.
+- Rejected records are saved together with the checkpoint. Saved any earlier, they would disappear when the chunk is
+  rolled back.
 - A Spring Batch upgrade that changes the metadata tables needs a Flyway migration.
 - Partitions share one connection pool with the metadata writes. The number of worker threads is checked against the
   pool size at startup.

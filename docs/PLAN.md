@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phase 0 done** · last updated 2026-12-24
+> Status: **approved, phases 0 and 1 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -40,7 +40,7 @@ POS or ERP integrations.
 | Data access | `JdbcClient` / `JdbcTemplate`, Spring Batch JDBC readers and writers | No JPA: batch work is set-based and JDBC-batched |
 | JSON | Jackson 3.1 (Boot 4 default) | |
 | Build | Maven Wrapper (3.10.x), multi-module | No local Maven installation needed |
-| Tests | JUnit 6.1, AssertJ, Mockito, `spring-batch-test`, Testcontainers 2.0 (PostgreSQL), ArchUnit 1.5, Awaitility | |
+| Tests | JUnit 6.1, AssertJ, Mockito, Testcontainers 2.0 (PostgreSQL), ArchUnit 1.5 | Tests run under a Polish locale to expose locale-dependent output |
 | Coverage | JaCoCo 0.8.16 | `check` goal bound to `verify` |
 | Code quality | Spotless (palantir-java-format), Maven Enforcer | |
 | API docs | springdoc-openapi 3.x (Swagger UI) | |
@@ -147,15 +147,13 @@ reverse. The framework module contains no retail concepts.
 
 | Package | Contents |
 |---|---|
-| `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R>`, `ExportStep<T>`, `TaskletStep`), `BlueprintJobFactory`, `JobConventions` |
-| `io` | `FileFormat` (CSV, FIXED_WIDTH, JSON, XML), `RecordLayout<T>` (columns from record components, `@Width` for fixed-width), `RecordReaderFactory`, `JdbcRecordWriter<T>` (INSERT or UPSERT SQL built from record components), `AtomicFileItemWriter<T>`, `InboxLayout`, `OutboxLayout` |
-| `process` | `BeanValidatingProcessor<T>`, `ProcessorChain<I,O>` (fluent composition), `LookupEnricher<T,K,V>` (cached reference data) |
-| `recon` | `MergeJoinItemReader<K,L,R>`, `KeyedPair<K,L,R>`, `Reconciler<K,L,R>`, `ReconOutcome<K>`, `Tolerance` (absolute or percent) |
-| `fault` | `ClassifyingSkipPolicy` (skippable parse and validation errors vs fatal ones), retry on transient DB errors, `RejectCollector<T>` (skip listener writing to the reject table and a `.rej.csv` file) |
-| `step` | `StoreFilePartitioner`, `AbstractBusinessDateTasklet` (template method), `FileArrivalTasklet`, `ArchiveTasklet` (zip), `PurgeTasklet` (retention), `SqlTasklet` |
-| `params` | `BusinessDate` value object, `BusinessDateParametersValidator`, `RerunIncrementer` |
-| `observability` | `MdcJobListener`, `MdcStepListener`, `MdcTaskDecorator` (passes the MDC to partition threads), `JobSummaryListener`, `NightshiftMetrics` |
-| `exit` | Custom exit statuses: `COMPLETED_WITH_SKIPS`, `COMPLETED_WITH_DISCREPANCIES`, `NOOP` |
+| `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R,D>`, `ExportStep<T>`, `TaskStep`), `RecordMapper<I,O>`, `BlueprintJobFactory`, `JobConventions` (for hand-written jobs), `BatchPlatform`, `BatchSettings` |
+| `io` | `FileFormat` (CSV, fixed-width, JSON, XML), `RecordLayout<T>` (files and tables derived from a record class, `@Width` for fixed-width), `TableWrite<T>` (INSERT or UPSERT, and what a rerun replaces), `Query<T>`, `LineFormat<T>`, `AtomicFileItemWriter<T>`, `ControlTotals<T>`, `FileSource`, `Checksums` |
+| `recon` | `MergeJoinItemReader<K,L,R>`, `KeyedPair<K,L,R>`, `Reconciler<K,L,R,D>`, `Tolerance` (exact, absolute, percent) |
+| `fault` | `RejectedRecordException`, `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>` |
+| `task` | `Task`, `SqlTask`, `ArchiveTask` (zip) |
+| `params` | `BusinessDate`, `RunParameters`, `BusinessDateParametersValidator`, `RunContext` |
+| `observability` | `LogContext`, `JobOutcomeListener` (summary line, exit status, metrics), `StepOutcomeListener`, `RejectTally`, `ExitStatuses` |
 
 ### 4.4 Generic design: jobs are declarations
 
@@ -163,42 +161,37 @@ The typed **step blueprints** carry the generics. A single `BlueprintJobFactory`
 Batch `Step`s and `Job`s and applies the platform conventions (section 4.5) in one place.
 
 ```java
-/** file(s) → parse (format strategy) → validate → map/enrich → JDBC insert|upsert; optional per-store partitioning */
-public final class FileImportStep<I extends Record, O extends Record> implements StepBlueprint { … }
+/** files → parse → validate → map → table; optionally one partition per file */
+public record FileImportStep<I extends Record, O extends Record>(…) implements StepBlueprint { … }
 
-/** two key-sorted sources → merge-join → Reconciler → discrepancies table + CSV report */
-public final class ReconciliationStep<K extends Comparable<K>, L, R> implements StepBlueprint { … }
+/** two sorted queries → merge join → Reconciler → table of differences */
+public record ReconciliationStep<K extends Comparable<? super K>, L, R, D extends Record>(…) implements StepBlueprint { … }
 
-/** SQL query → row mapper → formatter (CSV | FIXED_WIDTH | JSON | Markdown), header/trailer control totals → atomic outbox file */
-public final class ExportStep<T> implements StepBlueprint { … }
+/** query → lines with header, trailer and control totals → file that appears only when complete */
+public record ExportStep<T>(…) implements StepBlueprint { … }
 
-public interface Reconciler<K, L, R> {
-    ReconOutcome<K> reconcile(K key, @Nullable L left, @Nullable R right);
+public interface Reconciler<K, L, R, D> {
+    @Nullable D reconcile(K key, @Nullable L left, @Nullable R right);   // null = both sides agree
 }
-
-public final class MergeJoinItemReader<K extends Comparable<K>, L, R>
-        implements ItemStreamReader<KeyedPair<K, L, R>> { … }
 ```
 
-Target shape of a declaration (3 jobs in one file):
+A job is one bean method, so several jobs share one file:
 
 ```java
 @Configuration(proxyBeanMethods = false)
 class StoreFileImportJobs {
 
     @Bean
-    Job salesImportJob(BlueprintJobFactory jobs, SalesLineMapper mapper, SkuLookup skus) {
-        return jobs.job("salesImportJob")
-            .description("POS sales lines from every store → staging.sales_line")
-            .step(FileImportStep.<SalesLineRecord, SalesLine>named("import")
-                .source(StoreFiles.of(FileType.SALES))        // inbox/{date}/{store}/SALES_*
-                .format(Store::salesFormat)                   // CSV or FIXED_WIDTH, per store
-                .record(SalesLineRecord.class)
-                .process(chain(validating(), mapper, skus))
-                .write(JdbcRecordWriter.insert("staging.sales_line", SalesLine.class))
-                .replaceBy("business_date", "store_id")       // a rerun clears old rows first (ADR-0003)
-                .partitionPerStore())
-            .build();
+    Job salesImportJob(BlueprintJobFactory jobs, StoreInbox inbox, SalesLineMapper mapper) {
+        return jobs.create(new JobBlueprint("salesImportJob", "POS sales lines from every store",
+            FileImportStep.of(
+                    "load",
+                    SalesInput.class,                                   // CSV or fixed-width, per store
+                    inbox.files(FileType.SALES),
+                    mapper,
+                    TableWrite.insert("staging.sales_line", SalesLine.class)
+                        .replacing(Match.date("business_date"), Match.key("store_id")))
+                .partitionedBy("storeId")));
     }
 
     @Bean Job inventoryImportJob(…) { … same shape, other type arguments … }
@@ -223,10 +216,11 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 
 ### 4.5 Platform conventions (applied by the factory to every job)
 
-- **Job parameters:** `businessDate` (identifying, ISO date, required, validated). `rerun` (identifying long, optional) forces a new instance for deliberate reprocessing. Everything else comes from configuration.
-- **Restart vs rerun:** *restart* resumes a FAILED or STOPPED execution from the last committed chunk. *Rerun* creates a new instance; writers are idempotent (upsert for master data; delete by date and store, then insert, for staging and facts). See ADR-0003.
+- **Job parameters:** `businessDate` (identifying, a `LocalDate`, required) and `rerun` (identifying `Long`, optional). Other identifying parameters are refused, because each would create a new instance of an already processed day. Everything else comes from configuration.
+- **Restart vs rerun:** *restart* resumes a FAILED or STOPPED execution from the last committed chunk, provided the input file is unchanged. *Rerun* creates a new instance; writers are idempotent (upsert for master data; delete by date and store, then insert, for staging and facts). See ADR-0003.
+- **Rejects:** a bad record is set aside with file, position, reason and original text. A step fails when a file exceeds the skip limit, or at once for any other kind of error.
 - **Exit statuses:** `COMPLETED`, `COMPLETED_WITH_SKIPS`, `COMPLETED_WITH_DISCREPANCIES`, `NOOP` (no input), `FAILED`.
-- **Naming:** jobs `camelCaseJob`; steps `<job>.<step>`; partitions `<step>:store-<id>`; metrics `nightshift.*`; outputs `<TYPE>_<yyyyMMdd>[_<store>].<ext>`.
+- **Naming:** jobs `camelCaseJob`; steps `<job>.<step>`; partitions `<job>.<step>:<key>`; metrics `nightshift.*`; outputs `<TYPE>_<yyyyMMdd>[_<store>].<ext>`.
 - **Files:** never modified in place. Outbox writes are atomic (`.part`, then rename on step success). Inbox files move to the archive only after the day closes. Invalid files go to quarantine with a `.reason` file.
 - **Time:** an injected `Clock` (fixed in tests). The business date is store-local and is carried in file names.
 - **Configuration:** a validated `@ConfigurationProperties("nightshift")` record holding paths, chunk size, grid and thread size (checked against the connection pool), skip limits, tolerances, retention, schedule and the completeness threshold.
@@ -242,10 +236,10 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 | 3 | `salesImportJob` | generic import | SALES csv or fixed-width → `staging.sales_line` | **partitioning per store** (parallel), format strategy, skip + retry, reject file, restart from checkpoint |
 | 4 | `inventoryImportJob` | generic import | INVENTORY csv or xml → `staging.inventory_count` | StAX XML reader behind the same blueprint |
 | 5 | `tenderImportJob` | generic import | TENDER json → `staging.tender` | JSON reader (Jackson 3) behind the same blueprint |
-| 6 | `salesReconciliationJob` | generic recon | Σ sales vs tenders per (store, register, tender type) → `central.recon_discrepancy`, `RECON_SALES_{d}.csv` | merge-join reader, `Reconciler` strategy, tolerance, `ClassifierCompositeItemWriter`, custom exit status |
+| 6 | `salesReconciliationJob` | generic recon | Σ sales vs tenders per (store, register, tender type) → `central.recon_discrepancy`, `RECON_SALES_{d}.csv` | merge-join reader, `Reconciler` strategy, tolerance, matches filtered out by the processor, custom exit status |
 | 7 | `inventoryReconciliationJob` | generic recon | expected stock vs counted per (store, sku) → discrepancies, `RECON_INVENTORY_{d}.csv` | **the same generic class with other type arguments**, shrinkage valued at cost |
 | 8 | `centralConsolidationJob` | bespoke | staging → `central.daily_sales_fact`, `stock_position`, `store_day_summary` | guard step, idempotent partition replacement, `JdbcPagingItemReader`, tasklet and chunk steps together |
-| 9 | `financeExportJob` | generic export | central facts → `GL_JOURNAL_{d}.dat` (fixed-width) + `.sha256` | header and trailer callbacks, control totals, balance check that fails fast, atomic publish |
+| 9 | `financeExportJob` | generic export | central facts → `GL_JOURNAL_{d}.dat` (fixed-width) + `.sha256` | header and trailer lines, control totals, balance check that fails fast, atomic publish |
 | 10 | `endOfDayCloseJob` | bespoke orchestrator | runs jobs 1–9, then summary, housekeeping and day close | `JobStep` (job of jobs), parallel split flows, decider, restart that skips completed children, scheduler and REST trigger |
 
 ### Job details
@@ -388,7 +382,7 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 
 - Errors use RFC 9457 `ProblemDetail`. OpenAPI is served through Swagger UI.
 - **Scheduler:** a cron trigger for D-1 (off by default in the demo, for example `0 30 2 * * *`). A single instance is safe because Spring Batch refuses a concurrent execution of the same job instance.
-- **CLI mode:** `docker compose run --rm nightshift --spring.batch.job.name=endOfDayCloseJob businessDate=2026-12-17`.
+- **CLI mode:** `docker compose run --rm nightshift --spring.batch.job.name=endOfDayCloseJob businessDate=2026-12-17,java.time.LocalDate`. The type is needed because it is part of the job identity (ADR-0003); phase 6 adds a script that fills it in.
 - **Runbook** (`docs/runbook.md`): restart a failed run, reprocess a date, handle a late store, release a quarantined file.
 
 ---
@@ -447,7 +441,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | Phase | Deliverable | Done when |
 |---|---|---|
 | 0. Scaffold ✅ | Maven wrapper, parent POM + 2 modules, Spotless, Enforcer, JaCoCo gate, `.gitignore`, `.editorconfig`, `.gitattributes`, README skeleton, ADR-0001 (blueprints), ADR-0002 (single DB and transaction manager), ADR-0003 (idempotency and restart) | The empty build passes on JDK 25 and 26, and every gate is shown to fail when violated |
-| 1. Framework | All `dev.nightshift.framework` packages + unit tests; a short check against the real Batch 6.1.1 API | Framework module coverage ≥ 95% |
+| 1. Framework ✅ | All `dev.nightshift.framework` packages + unit tests; a short check against the real Batch 6.1.1 API | Framework module coverage ≥ 95%; restart, rerun and retry are proven on PostgreSQL |
 | 2. App foundation | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested |
 | 3. Ingestion | Jobs 1–5 + integration tests | All scenarios pass per job |
 | 4. Reconcile, consolidate, export | Jobs 6–9 + golden files | All scenarios pass per job |
@@ -462,13 +456,13 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 
 | Risk | Mitigation |
 |---|---|
-| API changes in Spring Batch 6 / Boot 4: packages moved to `org.springframework.batch.infrastructure.*`, `JobOperator` replaced `JobLauncher`, `JobOperatorTestUtils` | Write code against the real 6.1.1 jars, not from memory; a short check at the start of phase 1 |
+| API changes in Spring Batch 6 / Boot 4: packages moved to `org.springframework.batch.infrastructure.*`, `JobOperator` replaced `JobLauncher`, `JobOperatorTestUtils` | Resolved in phase 1: the code follows the 6.1.1 sources. Findings are recorded in ADR-0002 and ADR-0003 |
 | Different JDKs on developer machines | Resolved in phase 0: compiled with `--release 25`; tests and coverage work on JDK 25 and 26; older JDKs are rejected |
 | Antivirus or proxy re-signs HTTPS traffic, so Java rejects Maven Central | README troubleshooting entry (Java uses the Windows certificate store). Image builds and container downloads may need the same root certificate; checked in phase 7 |
 | Locale-dependent output (a Polish default locale writes `37,40`) | Files and logs are written with `Locale.ROOT`; tests also run under a non-English locale |
-| Testcontainers 2.x artifact renames | Checked in phase 2 |
+| Testcontainers 2.x artifact renames | Resolved in phase 1 (`testcontainers-postgresql`) |
 | Covering configuration and glue code | Glue stays thin because jobs are declarations; integration tests load the real context |
-| Parallel partitions exhausting connections | Grid and thread size are checked against the Hikari pool size at startup |
+| Parallel partitions exhausting connections | Thread count is checked against the Hikari pool size at startup. A partition needs 1 connection, a reconciliation 3 (two open queries and the transaction) |
 | springdoc compatibility with Boot 4.2 | If it is not compatible, ship a static OpenAPI file instead |
 
 ---
