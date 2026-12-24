@@ -1,0 +1,16 @@
+# Text files are stored and checked out with LF on every platform.
+* text=auto eol=lf
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+*.jar binary
+*.zip binary
+*.png binary
+
+# Byte-exact files. Store manifests carry sha256 checksums and tests compare golden files,
+# so git must never convert line endings here.
+/sample-data/** -text
+/docs/example-output/** -text
+**/src/test/resources/fixtures/** -text
+**/src/test/resources/golden/** -text

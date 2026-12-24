@@ -1,0 +1,20 @@
+# Build output
+target/
+
+# Runtime data written by the application and Docker Compose
+/runtime/
+/logs/
+
+# Local settings and credentials
+.env
+.claude/settings.local.json
+
+# IDEs and operating systems
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db

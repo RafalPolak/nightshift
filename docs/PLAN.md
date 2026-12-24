@@ -1,0 +1,483 @@
+# Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
+
+> Status: **approved, phase 0 done** · last updated 2026-12-24
+> This document is the agreed blueprint for the implementation phases in section 11.
+
+---
+
+## 1. Goal and scope
+
+**Scenario.** A retail chain runs many stores. When a store closes, its back office drops files for that
+business date: sales, inventory, tenders and a manifest. HQ drops master data. Overnight, *Nightshift*
+takes in, validates, reconciles and consolidates everything into one central system. It then exports to
+finance, publishes reports and closes the business day.
+
+**Goals**
+
+| # | Goal | How it is met |
+|---|------|---------------|
+| G1 | 10 Spring Batch jobs covering the whole end-of-day pipeline | Job catalogue in section 5; each job shows different Spring Batch features |
+| G2 | Generic classes, so not every job is its own hand-written file | Typed *step blueprints* plus one job factory: **7 of 10 jobs are declared in 3 configuration classes**, and 3 complex jobs keep their own classes |
+| G3 | Test coverage of at least 95% | JaCoCo gate in `mvn verify` fails the build below the threshold |
+| G4 | Logging | Structured, correlated logs (MDC per job, step, store and date), one summary line per step, metrics |
+| G5 | Example data and output | Committed inbox for 2 business days with planted defects, a deterministic generator, and committed example outputs |
+| G6 | Docker | `docker compose up`: PostgreSQL + app, with optional observability and tools profiles |
+
+**Out of scope:** authentication on the ops API (documented as a gap), a custom web UI (Swagger UI and
+Grafana are used instead), multi-node remote partitioning (the design leaves room for it), and real
+POS or ERP integrations.
+
+---
+
+## 2. Technology stack (versions checked on Maven Central, 2026-12-18)
+
+| Concern | Choice | Notes |
+|---|---|---|
+| Language | **Java 25 (LTS)**, `--release 25` | Builds on JDK 25 and 26; the runtime image is Temurin 25 JRE |
+| Framework | **Spring Boot 4.2.1**, which brings **Spring Batch 6.1.1** and Spring Framework 7 | `JobOperator` API, Batch 6 package layout, JDBC job repository via `spring-boot-starter-batch-jdbc` |
+| Database | **PostgreSQL 18** | One database with schemas `batch`, `ops`, `staging`, `central` |
+| Migrations | Flyway 12.11 + `flyway-database-postgresql` | Flyway also owns the Spring Batch DDL (no `initialize-schema=always`) |
+| Data access | `JdbcClient` / `JdbcTemplate`, Spring Batch JDBC readers and writers | No JPA: batch work is set-based and JDBC-batched |
+| JSON | Jackson 3.1 (Boot 4 default) | |
+| Build | Maven Wrapper (3.10.x), multi-module | No local Maven installation needed |
+| Tests | JUnit 6.1, AssertJ, Mockito, `spring-batch-test`, Testcontainers 2.0 (PostgreSQL), ArchUnit 1.5, Awaitility | |
+| Coverage | JaCoCo 0.8.16 | `check` goal bound to `verify` |
+| Code quality | Spotless (palantir-java-format), Maven Enforcer | |
+| API docs | springdoc-openapi 3.x (Swagger UI) | |
+| Observability | SLF4J + Logback structured logging (ECS JSON in Docker), Micrometer + Prometheus, Grafana | Grafana and Prometheus run in an optional compose profile |
+| Container | Multi-stage Dockerfile, non-root user, layered jar, healthcheck, Docker Compose v2 | |
+
+---
+
+## 3. Business domain
+
+### 3.1 Inbox layout and file contracts
+
+```
+/data/inbox/{yyyy-MM-dd}/
+├── hq/
+│   ├── STORES_{yyyyMMdd}.csv
+│   ├── PRODUCTS_{yyyyMMdd}.csv
+│   └── OPENING_STOCK_{yyyyMMdd}.csv          (optional: first day only)
+└── {storeId}/
+    ├── MANIFEST_{storeId}_{yyyyMMdd}.json     file list with type, sha256, recordCount
+    ├── SALES_{storeId}_{yyyyMMdd}.csv | .dat  (.dat = fixed-width, legacy POS)
+    ├── INVENTORY_{storeId}_{yyyyMMdd}.csv | .xml
+    └── TENDER_{storeId}_{yyyyMMdd}.json
+```
+
+| File | Fields |
+|---|---|
+| STORES | storeId, name, region, timezone, salesFormat (CSV, FIXED_WIDTH), inventoryFormat (CSV, XML), active, openedOn |
+| PRODUCTS | sku, name, category, supplierId, unitCost, retailPrice, taxCode, reorderPoint, active |
+| OPENING_STOCK | storeId, sku, quantity |
+| SALES (line) | txnId, lineNo, registerId, cashierId, timestamp, txnType (SALE, RETURN, VOID), sku, quantity, unitPrice, discount, taxCode, tenderType |
+| INVENTORY | sku, countedQty, receivedQty, adjustmentQty, adjustmentReason (NONE, DAMAGE, THEFT, TRANSFER_IN, TRANSFER_OUT) |
+| TENDER | registerId, tenderType (CASH, CARD, VOUCHER), amount, transactionCount, terminalBatchRef |
+| MANIFEST | storeId, businessDate, generatedAt, files[ {type, name, sha256, recordCount} ] |
+
+### 3.2 Business-day state machine
+
+```
+Business day:  OPEN → INTAKE_DONE → IMPORTED → RECONCILED → POSTED → EXPORTED → CLOSED
+                                                                              └→ CLOSED_WITH_EXCEPTIONS
+               (any state) → FAILED   (restartable)
+
+Store-day:     EXPECTED → RECEIVED → VALIDATED → IMPORTED → RECONCILED → POSTED
+                        ↘ LATE (carried over to the next run)   ↘ QUARANTINED
+```
+
+### 3.3 Data stores (all managed by Flyway)
+
+| Schema | Tables | Purpose |
+|---|---|---|
+| `batch` | `BATCH_JOB_INSTANCE`, `BATCH_JOB_EXECUTION`, … (prefix `batch.BATCH_`) | Spring Batch metadata |
+| `ops` | `business_day`, `store_day_status`, `file_registry` (sha256 unique), `reject_record` | Operational state, idempotency, audit |
+| `staging` | `sales_line`, `inventory_count`, `tender` | Landing area per business date, purged by housekeeping |
+| `central` | `store`, `product`, `stock_position`, `daily_sales_fact`, `store_day_summary`, `recon_discrepancy`, `gl_journal_line` | System of record |
+
+One `DataSource` and one `JdbcTransactionManager` mean that each chunk's business writes and Spring
+Batch's checkpoint commit in **the same transaction**. No two-phase commit is needed, and restart is exact.
+
+---
+
+## 4. Architecture
+
+### 4.1 Repository layout
+
+```
+nightshift/
+├── pom.xml                    parent: Boot BOM, plugin management, JaCoCo gate, Spotless, Enforcer
+├── mvnw, mvnw.cmd, .mvn/
+├── nightshift-framework/      generic, domain-free batch toolkit (no Boot application, no retail types)
+├── nightshift-app/            retail domain: 10 jobs, ops REST API, scheduler, Flyway, data generator
+├── sample-data/               committed inbox for 2 business days, including planted defects
+├── docker/                    Dockerfile, prometheus.yml, Grafana provisioning and dashboard
+├── compose.yaml               postgres, seed, nightshift; profiles: observability, tools
+├── scripts/                   run-eod, smoke-test, generate-data (.ps1 and .sh)
+└── docs/                      PLAN.md, architecture.md, jobs.md, runbook.md, adr/, example-output/
+```
+
+**Dependency rule (enforced with ArchUnit):** `nightshift-app` depends on `nightshift-framework`, never the
+reverse. The framework module contains no retail concepts.
+
+### 4.2 Data flow
+
+```
+ Stores (×N) back office                       HQ ERP
+   SALES (csv | fixed-width)                    STORES, PRODUCTS, OPENING_STOCK (csv)
+   INVENTORY (csv | xml)                              │
+   TENDER (json) + MANIFEST (json)                    │
+            │                                         │
+            ▼                                         ▼
+   /data/inbox/{date}/{store}/              /data/inbox/{date}/hq/
+            │ intake: manifest, sha256, record counts, duplicates ──▶ /data/quarantine/
+            ▼
+   PostgreSQL  staging.*  ── reconciliation ──▶ central.recon_discrepancy
+            │ consolidation (idempotent per business date)
+            ▼
+   central.*  (daily sales facts, stock positions, store-day KPIs)
+            │
+            ▼
+   /data/outbox/{date}/  GL_JOURNAL, RECON_*, REJECTS, INTAKE, EOD_SUMMARY
+   /data/archive/{date}.zip
+```
+
+### 4.3 Framework packages (`dev.nightshift.framework`)
+
+| Package | Contents |
+|---|---|
+| `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R>`, `ExportStep<T>`, `TaskletStep`), `BlueprintJobFactory`, `JobConventions` |
+| `io` | `FileFormat` (CSV, FIXED_WIDTH, JSON, XML), `RecordLayout<T>` (columns from record components, `@Width` for fixed-width), `RecordReaderFactory`, `JdbcRecordWriter<T>` (INSERT or UPSERT SQL built from record components), `AtomicFileItemWriter<T>`, `InboxLayout`, `OutboxLayout` |
+| `process` | `BeanValidatingProcessor<T>`, `ProcessorChain<I,O>` (fluent composition), `LookupEnricher<T,K,V>` (cached reference data) |
+| `recon` | `MergeJoinItemReader<K,L,R>`, `KeyedPair<K,L,R>`, `Reconciler<K,L,R>`, `ReconOutcome<K>`, `Tolerance` (absolute or percent) |
+| `fault` | `ClassifyingSkipPolicy` (skippable parse and validation errors vs fatal ones), retry on transient DB errors, `RejectCollector<T>` (skip listener writing to the reject table and a `.rej.csv` file) |
+| `step` | `StoreFilePartitioner`, `AbstractBusinessDateTasklet` (template method), `FileArrivalTasklet`, `ArchiveTasklet` (zip), `PurgeTasklet` (retention), `SqlTasklet` |
+| `params` | `BusinessDate` value object, `BusinessDateParametersValidator`, `RerunIncrementer` |
+| `observability` | `MdcJobListener`, `MdcStepListener`, `MdcTaskDecorator` (passes the MDC to partition threads), `JobSummaryListener`, `NightshiftMetrics` |
+| `exit` | Custom exit statuses: `COMPLETED_WITH_SKIPS`, `COMPLETED_WITH_DISCREPANCIES`, `NOOP` |
+
+### 4.4 Generic design: jobs are declarations
+
+The typed **step blueprints** carry the generics. A single `BlueprintJobFactory` turns them into Spring
+Batch `Step`s and `Job`s and applies the platform conventions (section 4.5) in one place.
+
+```java
+/** file(s) → parse (format strategy) → validate → map/enrich → JDBC insert|upsert; optional per-store partitioning */
+public final class FileImportStep<I extends Record, O extends Record> implements StepBlueprint { … }
+
+/** two key-sorted sources → merge-join → Reconciler → discrepancies table + CSV report */
+public final class ReconciliationStep<K extends Comparable<K>, L, R> implements StepBlueprint { … }
+
+/** SQL query → row mapper → formatter (CSV | FIXED_WIDTH | JSON | Markdown), header/trailer control totals → atomic outbox file */
+public final class ExportStep<T> implements StepBlueprint { … }
+
+public interface Reconciler<K, L, R> {
+    ReconOutcome<K> reconcile(K key, @Nullable L left, @Nullable R right);
+}
+
+public final class MergeJoinItemReader<K extends Comparable<K>, L, R>
+        implements ItemStreamReader<KeyedPair<K, L, R>> { … }
+```
+
+Target shape of a declaration (3 jobs in one file):
+
+```java
+@Configuration(proxyBeanMethods = false)
+class StoreFileImportJobs {
+
+    @Bean
+    Job salesImportJob(BlueprintJobFactory jobs, SalesLineMapper mapper, SkuLookup skus) {
+        return jobs.job("salesImportJob")
+            .description("POS sales lines from every store → staging.sales_line")
+            .step(FileImportStep.<SalesLineRecord, SalesLine>named("import")
+                .source(StoreFiles.of(FileType.SALES))        // inbox/{date}/{store}/SALES_*
+                .format(Store::salesFormat)                   // CSV or FIXED_WIDTH, per store
+                .record(SalesLineRecord.class)
+                .process(chain(validating(), mapper, skus))
+                .write(JdbcRecordWriter.insert("staging.sales_line", SalesLine.class))
+                .replaceBy("business_date", "store_id")       // a rerun clears old rows first (ADR-0003)
+                .partitionPerStore())
+            .build();
+    }
+
+    @Bean Job inventoryImportJob(…) { … same shape, other type arguments … }
+    @Bean Job tenderImportJob(…)    { … }
+}
+```
+
+**Where each job lives**
+
+| Style | Jobs | File |
+|---|---|---|
+| Generic `FileImportStep` | 1 masterDataSync | `jobs/imports/MasterDataJobs.java` |
+| Generic `FileImportStep` | 3 salesImport, 4 inventoryImport, 5 tenderImport | `jobs/imports/StoreFileImportJobs.java` |
+| Generic `ReconciliationStep` | 6 salesReconciliation, 7 inventoryReconciliation | `jobs/recon/ReconciliationJobs.java` |
+| Generic `ExportStep` | 9 financeExport (the EOD summary step in job 10 reuses it) | `jobs/export/ExportJobs.java` |
+| Bespoke | 2 storeFileIntake, 8 centralConsolidation, 10 endOfDayClose | one `*JobConfig` class each |
+
+**Patterns used:** Builder (blueprints), Strategy (file formats, reconcilers, tolerances), Template Method
+(tasklets), Composite (processor chain, classifier writer), Decorator (atomic file writer, MDC task
+decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPort`), Idempotent Consumer
+(sha256 file registry), State Machine (business day).
+
+### 4.5 Platform conventions (applied by the factory to every job)
+
+- **Job parameters:** `businessDate` (identifying, ISO date, required, validated). `rerun` (identifying long, optional) forces a new instance for deliberate reprocessing. Everything else comes from configuration.
+- **Restart vs rerun:** *restart* resumes a FAILED or STOPPED execution from the last committed chunk. *Rerun* creates a new instance; writers are idempotent (upsert for master data; delete by date and store, then insert, for staging and facts). See ADR-0003.
+- **Exit statuses:** `COMPLETED`, `COMPLETED_WITH_SKIPS`, `COMPLETED_WITH_DISCREPANCIES`, `NOOP` (no input), `FAILED`.
+- **Naming:** jobs `camelCaseJob`; steps `<job>.<step>`; partitions `<step>:store-<id>`; metrics `nightshift.*`; outputs `<TYPE>_<yyyyMMdd>[_<store>].<ext>`.
+- **Files:** never modified in place. Outbox writes are atomic (`.part`, then rename on step success). Inbox files move to the archive only after the day closes. Invalid files go to quarantine with a `.reason` file.
+- **Time:** an injected `Clock` (fixed in tests). The business date is store-local and is carried in file names.
+- **Configuration:** a validated `@ConfigurationProperties("nightshift")` record holding paths, chunk size, grid and thread size (checked against the connection pool), skip limits, tolerances, retention, schedule and the completeness threshold.
+
+---
+
+## 5. The 10 jobs
+
+| # | Job | Style | Input → output | Spring Batch features shown |
+|---|---|---|---|---|
+| 1 | `masterDataSyncJob` | generic import | HQ STORES, PRODUCTS, [OPENING_STOCK] → `central.store`, `central.product`, `central.stock_position` | multi-step job, CSV reader, Bean Validation, upsert writer, optional step ending in `NOOP` |
+| 2 | `storeFileIntakeJob` | bespoke | manifests and files → `ops.file_registry`, `ops.store_day_status`, `quarantine/`, `INTAKE_{d}.json` | tasklets, chunk step over files, `JobExecutionDecider`, ExecutionContext promotion, idempotent consumer |
+| 3 | `salesImportJob` | generic import | SALES csv or fixed-width → `staging.sales_line` | **partitioning per store** (parallel), format strategy, skip + retry, reject file, restart from checkpoint |
+| 4 | `inventoryImportJob` | generic import | INVENTORY csv or xml → `staging.inventory_count` | StAX XML reader behind the same blueprint |
+| 5 | `tenderImportJob` | generic import | TENDER json → `staging.tender` | JSON reader (Jackson 3) behind the same blueprint |
+| 6 | `salesReconciliationJob` | generic recon | Σ sales vs tenders per (store, register, tender type) → `central.recon_discrepancy`, `RECON_SALES_{d}.csv` | merge-join reader, `Reconciler` strategy, tolerance, `ClassifierCompositeItemWriter`, custom exit status |
+| 7 | `inventoryReconciliationJob` | generic recon | expected stock vs counted per (store, sku) → discrepancies, `RECON_INVENTORY_{d}.csv` | **the same generic class with other type arguments**, shrinkage valued at cost |
+| 8 | `centralConsolidationJob` | bespoke | staging → `central.daily_sales_fact`, `stock_position`, `store_day_summary` | guard step, idempotent partition replacement, `JdbcPagingItemReader`, tasklet and chunk steps together |
+| 9 | `financeExportJob` | generic export | central facts → `GL_JOURNAL_{d}.dat` (fixed-width) + `.sha256` | header and trailer callbacks, control totals, balance check that fails fast, atomic publish |
+| 10 | `endOfDayCloseJob` | bespoke orchestrator | runs jobs 1–9, then summary, housekeeping and day close | `JobStep` (job of jobs), parallel split flows, decider, restart that skips completed children, scheduler and REST trigger |
+
+### Job details
+
+**1. `masterDataSyncJob`** (generic)
+- Steps: `stores` → `products` → `deactivateMissingProducts` (SQL tasklet) → `openingStock` (optional; `NOOP` when the file is absent).
+- Upserts on natural keys. Products missing from today's catalogue are soft-deactivated, not deleted.
+- Rejects: invalid tax code, negative price, unknown supplier.
+
+**2. `storeFileIntakeJob`** (bespoke: `StoreFileIntakeJobConfig`)
+- `discoverFiles` (tasklet) scans `inbox/{date}/*` against the active stores.
+- `validateManifests` (chunk) checks each manifest for presence, sha256 and record count. It detects duplicates by sha256 in `ops.file_registry`, registers valid files, and moves invalid ones to quarantine.
+- `assessCompleteness` (decider) returns `COMPLETE` (all stores valid), `PARTIAL` (at least the configured threshold, default 80%, are valid; the rest are marked LATE or QUARANTINED and carried over) or `INSUFFICIENT` (the job fails and raises an alert).
+- `publishIntakeReport` writes `INTAKE_{d}.json`.
+
+**3–5. Store file imports** (generic, partitioned per store, same blueprint)
+- Only files registered as VALID by the intake job are read. Each store is one partition on a bounded thread pool.
+- Processor chain: Bean Validation → map raw record to staged entity → enrich from cached master data (SKU, store, tax) → derived values (net amount, tax amount).
+- Skip policy: parse and validation errors are skipped up to a limit per partition, then the step fails. Transient DB errors are retried (3 attempts, backoff).
+- On success, file status moves to PROCESSED. On failure, a restart resumes at the last committed chunk of each failed partition.
+
+**6. `salesReconciliationJob`** (generic)
+- Left side: Σ net sales grouped by (store, register, tenderType), from `staging.sales_line` (DB-sorted).
+- Right side: tender amounts from `staging.tender` (DB-sorted). Key: `RegisterTenderKey`.
+- Outcomes: `MATCHED`; `CASH_SHORT` or `CASH_OVER` (cash tolerance ±0.50 EUR); `CARD_MISMATCH` (tolerance 0); `MISSING_TENDER`; `MISSING_SALES`.
+- Exit status `COMPLETED_WITH_DISCREPANCIES` when any non-matched outcome exists.
+
+**7. `inventoryReconciliationJob`** (generic, same class as job 6)
+- Expected = closing book stock for D-1 + received − sold + returns ± declared adjustments. Counted = `staging.inventory_count`. Key: `StoreSkuKey`.
+- Outcomes: `MATCHED`, `SHRINKAGE`, `SURPLUS` (percentage tolerance), `NOT_COUNTED` (store quarantined or late), `UNKNOWN_SKU`. Discrepancies carry quantity and value at cost.
+
+**8. `centralConsolidationJob`** (bespoke: `CentralConsolidationJobConfig`)
+- `guard` checks that both reconciliations completed for the date.
+- `postSalesFacts` aggregates staging into `daily_sales_fact` per (date, store, sku), replacing that day's partition in one transaction, so reruns are safe.
+- `updateStockPositions` (chunk) sets the closing position: the counted quantity where available, otherwise the expected quantity. It also records variance.
+- `storeDaySummary` computes KPIs (revenue, transactions, average basket, return rate, shrinkage value, discrepancy count).
+- `markStoresPosted` updates store-day statuses.
+
+**9. `financeExportJob`** (generic)
+- Builds journal lines from `daily_sales_fact` and tenders: debit cash or card clearing, credit revenue per tax code, credit VAT payable.
+- Output: fixed-width file with a header (business date, batch id) and a trailer (line count, Σ debit, Σ credit). If the journal does not balance, the step fails and no file is published. A `.sha256` sidecar is written next to it.
+
+**10. `endOfDayCloseJob`** (bespoke: `EndOfDayCloseJobConfig`)
+
+```
+endOfDayCloseJob(businessDate = D)
+  openBusinessDay
+  └─▶ [1] masterDataSyncJob
+      └─▶ [2] storeFileIntakeJob
+          └─▶ ◇ completeness ── INSUFFICIENT ──▶ FAILED (alert, restartable)
+              │ COMPLETE | PARTIAL
+              ├─▶ split ┬ [3] salesImportJob       (partitioned per store)
+              │         ├ [4] inventoryImportJob   (partitioned per store)
+              │         └ [5] tenderImportJob      (partitioned per store)
+              ├─▶ split ┬ [6] salesReconciliationJob
+              │         └ [7] inventoryReconciliationJob
+              ├─▶ [8] centralConsolidationJob
+              ├─▶ [9] financeExportJob
+              ├─▶ eodSummaryReport   (ExportStep → EOD_SUMMARY_{d}.json + .md)
+              ├─▶ housekeeping       (archive inbox to zip, purge staging and batch metadata past retention)
+              └─▶ closeBusinessDay   (CLOSED | CLOSED_WITH_EXCEPTIONS) → NotificationPort (log adapter)
+```
+
+- On restart after a failure, completed child jobs are skipped and the pipeline continues from the failed step.
+
+**Extensibility check:** `docs/jobs.md` will include a short "adding a new job" walkthrough (for example,
+replenishment proposals) to show that a new import, reconciliation or export job is one bean method.
+
+---
+
+## 6. Example data and outputs
+
+**Committed sample data:** `sample-data/inbox/2026-12-16` (clean baseline plus opening stock) and
+`2026-12-17` (with defects). It covers 6 stores, about 120 SKUs, roughly 4–6k sales lines per day, and uses EUR.
+
+- Store `0005` sends legacy **fixed-width** sales files; store `0003` sends **XML** inventory; the others send CSV.
+
+**Planted defects on day 2 and how they are handled**
+
+| Defect | Store | Expected handling |
+|---|---|---|
+| 12 malformed sales lines (bad price, negative quantity on SALE, unknown SKU) | 0001, 0002 | Skipped and written to `ops.reject_record` and `REJECTS_{d}.csv`; job ends `COMPLETED_WITH_SKIPS` |
+| Checksum mismatch on inventory file | 0006 | Quarantined; inventory reconciliation reports `NOT_COUNTED`; book stock kept |
+| Tender file missing (late store) | 0004 | `PARTIAL` completeness; day ends `CLOSED_WITH_EXCEPTIONS`; store carried over |
+| Day-1 file sent again (same sha256) | 0002 | Detected as a duplicate and ignored |
+| Cash short by 37.40 EUR on register 2 | 0002 | `CASH_SHORT` discrepancy |
+| Shrinkage on 3 SKUs | 0003 | `SHRINKAGE` with value at cost |
+
+**Generator:** `SampleDataGenerator` (deterministic seed; options `--stores --days --lines-per-store
+--defects`), run with `scripts/generate-data` or `docker compose run --rm nightshift generate …`. The
+committed sample data is the generator's own output, so it can be reproduced.
+
+**Outputs per business date**
+
+```
+/data/outbox/{date}/
+├── INTAKE_{d}.json             intake result per store
+├── REJECTS_{d}.csv             every skipped record, with reason, file and line number
+├── RECON_SALES_{d}.csv         sales vs tender discrepancies
+├── RECON_INVENTORY_{d}.csv     stock discrepancies, valued at cost
+├── GL_JOURNAL_{d}.dat (+ .sha256)  fixed-width journal for the ERP
+└── EOD_SUMMARY_{d}.json / .md  day KPIs, per-store status, exceptions
+/data/archive/{date}.zip
+/data/quarantine/{date}/…       rejected files with a .reason file
+```
+
+Expected outputs for both sample days are committed under `docs/example-output/`. They are produced
+from the end-to-end test's golden files, so they cannot drift from the code.
+
+---
+
+## 7. Logging and observability
+
+- **Logging:** SLF4J + Logback through Boot structured logging.
+  - Profile `local`: readable pattern with MDC fields, plus a rolling file in `logs/`.
+  - Profile `docker`: ECS JSON on stdout.
+- **MDC keys:** `job`, `jobExecutionId`, `step`, `businessDate`, `storeId`, `partition`. A `TaskDecorator` carries them onto partition and split threads.
+- **Level policy:**
+  - INFO: lifecycle events, plus one summary line per step and per job.
+  - WARN: per-store anomalies (late, quarantined, discrepancy above threshold) and skip totals.
+  - DEBUG: individual rejects (they are always persisted to the reject table).
+  - ERROR: failures, with root cause and a restart hint.
+- Example summary line:
+  `salesImportJob COMPLETED_WITH_SKIPS [exec=42 date=2026-12-17] 3.2s read=5412 written=5400 skipped=12 {INVALID_PRICE=5, UNKNOWN_SKU=4, NEGATIVE_QTY=3}`
+- **Metrics:** Spring Batch's built-in Micrometer observations (job, step and chunk timers), plus `nightshift.rejects{job,store,reason}`, `nightshift.discrepancies{type,store}` and `nightshift.stores.late`. They are exposed through the Actuator Prometheus endpoint, with a Grafana dashboard provisioned in the `observability` profile.
+- **Actuator:** `health` (DB and free space on `/data`), `info`, `metrics`, `prometheus`. Nothing else is exposed.
+
+---
+
+## 8. Operations surface
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/jobs` | Registered jobs with descriptions |
+| `POST /api/v1/jobs/{name}/executions` `{businessDate, rerun?}` | Start a job asynchronously (202 + execution id) |
+| `GET /api/v1/executions/{id}` | Status, step summaries, read, write and skip counts |
+| `POST /api/v1/executions/{id}/restart` · `/stop` | Restart or stop a run |
+| `GET /api/v1/business-days/{date}` | Day status, per-store status, KPIs |
+| `GET /api/v1/business-days/{date}/discrepancies` · `/rejects` | Paged exception lists |
+
+- Errors use RFC 9457 `ProblemDetail`. OpenAPI is served through Swagger UI.
+- **Scheduler:** a cron trigger for D-1 (off by default in the demo, for example `0 30 2 * * *`). A single instance is safe because Spring Batch refuses a concurrent execution of the same job instance.
+- **CLI mode:** `docker compose run --rm nightshift --spring.batch.job.name=endOfDayCloseJob businessDate=2026-12-17`.
+- **Runbook** (`docs/runbook.md`): restart a failed run, reprocess a date, handle a late store, release a quarantined file.
+
+---
+
+## 9. Testing strategy and the 95% gate
+
+| Layer | Tooling | What is covered |
+|---|---|---|
+| Unit | JUnit 6, AssertJ, Mockito, `@TempDir` | Every framework class: reader and writer factories, `RecordLayout`, SQL generation, merge-join (all key orderings, empty sides, unsorted input raises an error), reconcilers and tolerance boundaries, skip classification, partitioner, tasklets, validators, MDC decorator; domain mappers |
+| Job integration | `@SpringBatchTest` + `@SpringBootTest` + Testcontainers PostgreSQL (`@ServiceConnection`, one shared container) | Per job: happy path; defective input (skip counts, reject rows); empty input (`NOOP`); idempotent rerun (no duplicates); **restart after an injected failure resumes at the checkpoint**; output files compared with golden files |
+| Step level | `JobOperatorTestUtils.startStep` | Each decider branch, guard steps |
+| End to end | Full `endOfDayCloseJob` over the committed sample data for both days | Final DB state and outbox golden files |
+| Web | MockMvc / `RestTestClient` slices | Ops API, including `ProblemDetail` errors |
+| Architecture | ArchUnit | Module dependency rule, no field injection, no retail types in the framework, no `System.out`, jobs only through the factory or a `*JobConfig` class |
+| Container smoke | `scripts/smoke-test` | `compose up`, trigger EOD, wait for COMPLETED, assert outbox files |
+
+- **Gate:** JaCoCo `check` in `verify` for each module: **line ≥ 95%, branch ≥ 90%**. The only exclusion is `NightshiftApplication.main`.
+- The gate is active from phase 0, so coverage never has to catch up later. A module with code but no tests counts as 0%; JaCoCo alone would skip the check.
+- `./mvnw verify` needs Docker for Testcontainers; Docker 29.9 is available on this machine.
+- **Optional:** a PIT mutation-testing profile (`-Pmutation`) to show that tests check behaviour rather than just running lines.
+
+---
+
+## 10. Docker
+
+**Dockerfile** (multi-stage)
+1. Builder stage `eclipse-temurin:25-jdk` runs `./mvnw -pl nightshift-app -am package -DskipTests` with a Maven cache mount.
+2. The layered jar is extracted with `-Djarmode=tools`.
+3. Runtime stage `eclipse-temurin:25-jre`: non-root user, `HEALTHCHECK` on `/actuator/health`, container-aware JVM flags.
+
+**compose.yaml services**
+
+| Service | Profile | Purpose |
+|---|---|---|
+| `postgres` (postgres:18) | default | Healthcheck, named volume |
+| `seed` | default | One-shot: copies `sample-data/` into `./runtime/data/inbox` if it is empty |
+| `nightshift` | default | Port 8080. Bind mount `./runtime/data:/data` so outputs show up on the host. `SPRING_PROFILES_ACTIVE=docker` |
+| `prometheus`, `grafana` (:3000) | `observability` | Metrics, with the dashboard provisioned |
+| `adminer` (:8081) | `tools` | Browse the database |
+
+**Quick start (target)**
+
+```powershell
+docker compose up -d --build
+./scripts/run-eod.ps1 -BusinessDate 2026-12-16
+./scripts/run-eod.ps1 -BusinessDate 2026-12-17
+# outputs: ./runtime/data/outbox/2026-12-17/
+```
+
+---
+
+## 11. Implementation phases
+
+Every phase ends with `./mvnw verify` passing, including the coverage gate.
+
+| Phase | Deliverable | Done when |
+|---|---|---|
+| 0. Scaffold ✅ | Maven wrapper, parent POM + 2 modules, Spotless, Enforcer, JaCoCo gate, `.gitignore`, `.editorconfig`, `.gitattributes`, README skeleton, ADR-0001 (blueprints), ADR-0002 (single DB and transaction manager), ADR-0003 (idempotency and restart) | The empty build passes on JDK 25 and 26, and every gate is shown to fail when violated |
+| 1. Framework | All `dev.nightshift.framework` packages + unit tests; a short check against the real Batch 6.1.1 API | Framework module coverage ≥ 95% |
+| 2. App foundation | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested |
+| 3. Ingestion | Jobs 1–5 + integration tests | All scenarios pass per job |
+| 4. Reconcile, consolidate, export | Jobs 6–9 + golden files | All scenarios pass per job |
+| 5. Orchestration | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | Golden files match |
+| 6. Ops surface | REST API, OpenAPI, scheduler, CLI mode + tests | Web slice tests pass |
+| 7. Observability and Docker | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | `docker compose up` + `run-eod` produce the outbox |
+| 8. Docs and hardening | `architecture.md`, `jobs.md`, `runbook.md`, example outputs, final coverage report | All gates pass; docs complete |
+
+---
+
+## 12. Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| API changes in Spring Batch 6 / Boot 4: packages moved to `org.springframework.batch.infrastructure.*`, `JobOperator` replaced `JobLauncher`, `JobOperatorTestUtils` | Write code against the real 6.1.1 jars, not from memory; a short check at the start of phase 1 |
+| Different JDKs on developer machines | Resolved in phase 0: compiled with `--release 25`; tests and coverage work on JDK 25 and 26; older JDKs are rejected |
+| Antivirus or proxy re-signs HTTPS traffic, so Java rejects Maven Central | README troubleshooting entry (Java uses the Windows certificate store). Image builds and container downloads may need the same root certificate; checked in phase 7 |
+| Locale-dependent output (a Polish default locale writes `37,40`) | Files and logs are written with `Locale.ROOT`; tests also run under a non-English locale |
+| Testcontainers 2.x artifact renames | Checked in phase 2 |
+| Covering configuration and glue code | Glue stays thin because jobs are declarations; integration tests load the real context |
+| Parallel partitions exhausting connections | Grid and thread size are checked against the Hikari pool size at startup |
+| springdoc compatibility with Boot 4.2 | If it is not compatible, ship a static OpenAPI file instead |
+
+---
+
+## 13. Decisions to confirm (defaults in bold)
+
+1. Stack: **Java 25 + Spring Boot 4.2.1 / Spring Batch 6.1.1 + Maven + PostgreSQL 18**
+2. Modules: **2 (framework + app)** vs a single module
+3. Coverage gate: **line ≥ 95%, branch ≥ 90%** vs both at 95%
+4. Extras: **Prometheus/Grafana profile and Swagger UI included**; GitHub Actions CI and PIT **not included** unless wanted
+5. Base package: **`dev.nightshift`**
+6. Git: work on a `feature/eod-batch-platform` branch; **commits per phase only if you ask**
