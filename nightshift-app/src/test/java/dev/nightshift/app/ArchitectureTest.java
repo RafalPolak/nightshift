@@ -4,6 +4,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -24,8 +25,13 @@ class ArchitectureTest {
                 .resideInAPackage("..app.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..app.config..", "..app.files..", "..app.datagen..")
+                .resideInAnyPackage("..app.config..", "..app.files..", "..app.datagen..", "..app.jobs..")
                 .check(classes);
+    }
+
+    @Test
+    void packagesHaveNoCycles() {
+        slices().matching("dev.nightshift.app.(**)").should().beFreeOfCycles().check(classes);
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 to 2 done** · last updated 2026-12-24
+> Status: **approved, phases 0 to 3 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -83,8 +83,9 @@ Business day:  OPEN → INTAKE_DONE → IMPORTED → RECONCILED → POSTED → E
                                                                               └→ CLOSED_WITH_EXCEPTIONS
                A failed run leaves the day in the status it has reached; Spring Batch knows what failed.
 
-Store-day:     EXPECTED → RECEIVED → VALIDATED → IMPORTED → RECONCILED → POSTED
-                        ↘ LATE (carried over to the next run)   ↘ QUARANTINED
+Store-day:     EXPECTED → VALIDATED      all files usable
+                        → LATE           a file is missing
+                        → QUARANTINED    a file cannot be used
 ```
 
 ### 3.3 Data stores (all managed by Flyway)
@@ -232,7 +233,7 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 | # | Job | Style | Input → output | Spring Batch features shown |
 |---|---|---|---|---|
 | 1 | `masterDataSyncJob` | generic import | HQ STORES, PRODUCTS, [OPENING_STOCK] → `central.store`, `central.product`, `central.stock_position` | multi-step job, CSV reader, Bean Validation, upsert writer, optional step ending in `NOOP` |
-| 2 | `storeFileIntakeJob` | bespoke | manifests and files → `ops.file_registry`, `ops.store_day_status`, `quarantine/`, `INTAKE_{d}.json` | tasklets, chunk step over files, `JobExecutionDecider`, ExecutionContext promotion, idempotent consumer |
+| 2 | `storeFileIntakeJob` | bespoke | manifests and files → `ops.file_registry`, `ops.store_day_status`, `quarantine/`, `INTAKE_{d}.json` | tasklets, chunk step over stores, `JobExecutionDecider`, steps that repeat on restart, idempotent consumer |
 | 3 | `salesImportJob` | generic import | SALES csv or fixed-width → `staging.sales_line` | **partitioning per store** (parallel), format strategy, skip + retry, reject file, restart from checkpoint |
 | 4 | `inventoryImportJob` | generic import | INVENTORY csv or xml → `staging.inventory_count` | StAX XML reader behind the same blueprint |
 | 5 | `tenderImportJob` | generic import | TENDER json → `staging.tender` | JSON reader (Jackson 3) behind the same blueprint |
@@ -245,21 +246,25 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 ### Job details
 
 **1. `masterDataSyncJob`** (generic)
-- Steps: `stores` → `products` → `deactivateMissingProducts` (SQL tasklet) → `openingStock` (optional; `NOOP` when the file is absent).
-- Upserts on natural keys. Products missing from today's catalogue are soft-deactivated, not deleted.
-- Rejects: invalid tax code, negative price.
+- Steps: `stores` → `products` → `deactivateMissingProducts` (SQL task) → `openingStock` (optional; `NOOP` when the file is absent).
+- Upserts on natural keys. Processing an old date again never replaces newer master data.
+- Products missing from today's catalogue are deactivated, not deleted. Stores are deactivated only when headquarters says so: a store that is silently no longer expected would go unnoticed.
+- Rejects: invalid tax code, price or time zone; opening stock of unknown stores or products.
 
 **2. `storeFileIntakeJob`** (bespoke: `StoreFileIntakeJobConfig`)
-- `discoverFiles` (tasklet) scans `inbox/{date}/*` against the active stores.
-- `validateManifests` (chunk) checks each manifest for presence, sha256 and record count. It detects duplicates by sha256 in `ops.file_registry`, registers valid files, and moves invalid ones to quarantine.
-- `assessCompleteness` (decider) returns `COMPLETE` (all stores valid), `PARTIAL` (at least the configured threshold, default 80%, are valid; the rest are marked LATE or QUARANTINED and carried over) or `INSUFFICIENT` (the job fails and raises an alert).
-- `publishIntakeReport` writes `INTAKE_{d}.json`.
+- `prepare` forgets earlier findings of the date and notes which stores are expected.
+- `inspectStores` (chunk, one store per transaction) compares each manifest with the files: presence, sha256, record count and readable structure. Files that cannot be used are **copied** to the quarantine with a `.reason` file. The original stays, so that checking again gives the same result.
+- `publishReport` writes `INTAKE_{d}.json`, also when the delivery is not sufficient.
+- A decider compares the share of usable files with `nightshift.intake.minimum-completeness` (default 80%). It counts files, not stores, because each file is imported on its own. Below the threshold the job fails with an error message.
+- All steps run again on a restart, since the usual reason for one is that more files have arrived.
 
-**3–5. Store file imports** (generic, partitioned per store, same blueprint)
-- Only files registered as VALID by the intake job are read. Each store is one partition on a bounded thread pool.
-- Processor chain: Bean Validation → map raw record to staged entity → enrich from cached master data (SKU, store, tax) → derived values (net amount, tax amount).
-- Skip policy: parse and validation errors are skipped up to a limit per partition, then the step fails. Transient DB errors are retried (3 attempts, backoff).
-- On success, file status moves to PROCESSED. On failure, a restart resumes at the last committed chunk of each failed partition.
+**3–5. Store file imports** (generic, one partition per store file, declared by one method)
+- Steps: `load` → `markProcessed`. Only files the intake has approved are read, whatever the status of the store's other files is.
+- Each record is validated, checked against the products and mapped. Sales lines get their gross amount and the tax included in it; voided ones are left out.
+- Bad records are rejected up to a limit per file, then that file's import fails while the other stores go on. Temporary database errors are retried.
+- A restart continues each failed partition at its last committed chunk. A corrected file needs a rerun of intake and import.
+
+**Missing files:** a day with enough usable files is processed without the others, and the gaps show up in the reconciliations. When a missing file arrives, the date is processed again with the `rerun` parameter.
 
 **6. `salesReconciliationJob`** (generic)
 - Left side: Σ net sales grouped by (store, register, tenderType), from `staging.sales_line` (DB-sorted).
@@ -304,6 +309,7 @@ endOfDayCloseJob(businessDate = D)
 ```
 
 - On restart after a failure, completed child jobs are skipped and the pipeline continues from the failed step.
+- Transitions must accept every successful outcome (`COMPLETED*`, `NOOP`). The builder's `next` continues only on exactly `COMPLETED`, so a day with rejected records would otherwise fail.
 
 **Extensibility check:** `docs/jobs.md` will include a short "adding a new job" walkthrough (for example,
 replenishment proposals) to show that a new import, reconciliation or export job is one bean method.
@@ -323,7 +329,7 @@ replenishment proposals) to show that a new import, reconciliation or export job
 |---|---|---|
 | 12 additional sales lines that cannot be accepted (bad price, negative quantity, unknown SKU, duplicate and others) | 0001, 0002 | Skipped and written to `ops.reject_record` and `REJECTS_{d}.csv`; job ends `COMPLETED_WITH_SKIPS` |
 | Checksum mismatch on inventory file | 0006 | Quarantined; inventory reconciliation reports `NOT_COUNTED`; book stock kept |
-| Tender file missing (late store) | 0004 | `PARTIAL` completeness; day ends `CLOSED_WITH_EXCEPTIONS`; store carried over |
+| Tender file missing (late store) | 0004 | Store marked `LATE`; day ends `CLOSED_WITH_EXCEPTIONS`; rerun when the file arrives |
 | Day-1 sales file sent again (same sha256) | 0002 | Detected as a duplicate and ignored |
 | Cash short by 37.40 EUR on register 2 | 0002 | `CASH_SHORT` discrepancy |
 | Shrinkage on 3 SKUs | 0003 | `SHRINKAGE` with value at cost |
@@ -443,7 +449,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | 0. Scaffold ✅ | Maven wrapper, parent POM + 2 modules, Spotless, Enforcer, JaCoCo gate, `.gitignore`, `.editorconfig`, `.gitattributes`, README skeleton, ADR-0001 (blueprints), ADR-0002 (single DB and transaction manager), ADR-0003 (idempotency and restart) | The empty build passes on JDK 25 and 26, and every gate is shown to fail when violated |
 | 1. Framework ✅ | All `dev.nightshift.framework` packages + unit tests; a short check against the real Batch 6.1.1 API | Framework module coverage ≥ 95%; restart, rerun and retry are proven on PostgreSQL |
 | 2. App foundation ✅ | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested; an independent audit of the sample data finds exactly the planted defects |
-| 3. Ingestion | Jobs 1–5 + integration tests | All scenarios pass per job |
+| 3. Ingestion ✅ | Jobs 1–5 + integration tests | All scenarios pass per job |
 | 4. Reconcile, consolidate, export | Jobs 6–9 + golden files | All scenarios pass per job |
 | 5. Orchestration | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | Golden files match |
 | 6. Ops surface | REST API, OpenAPI, scheduler, CLI mode + tests | Web slice tests pass |

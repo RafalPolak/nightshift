@@ -11,6 +11,8 @@ import org.springframework.context.annotation.Import;
 /** Starts the whole application, by its main method, on an empty PostgreSQL that Flyway has migrated. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(useMainMethod = UseMainMethod.ALWAYS)
-@Import(PostgresContainer.class)
+@SpringBootTest(
+        useMainMethod = UseMainMethod.ALWAYS,
+        properties = "nightshift.data-directory=" + Scenario.DATA_DIRECTORY)
+@Import({PostgresContainer.class, ScenarioConfiguration.class})
 public @interface IntegrationTest {}

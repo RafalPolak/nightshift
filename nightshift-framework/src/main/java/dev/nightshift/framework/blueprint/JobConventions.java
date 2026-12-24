@@ -20,6 +20,12 @@ import org.springframework.batch.infrastructure.repeat.RepeatStatus;
  */
 public final class JobConventions {
 
+    /**
+     * Matches every successful outcome of a step, with or without findings. Flows must use it instead of {@code next},
+     * which continues only on exactly {@code COMPLETED} and fails the job on {@code COMPLETED_WITH_SKIPS}.
+     */
+    public static final String ANY_COMPLETED = "COMPLETED*";
+
     private final BatchPlatform platform;
     private final RejectTally rejects = new RejectTally();
 
@@ -41,6 +47,14 @@ public final class JobConventions {
     public Step step(String jobName, String stepName, BiFunction<StepExecution, RunContext, Step> binder) {
         return new LateBoundStep(
                 jobName + "." + StepBlueprint.requireValidName(stepName), null, binder::apply, this::failing);
+    }
+
+    /**
+     * Makes a step run again whenever its job is restarted. Meant for steps that look at the outside world, such as a
+     * directory, whose earlier result may be outdated.
+     */
+    public static Step repeatable(Step step) {
+        return new RepeatableStep(step);
     }
 
     RejectTally rejects() {

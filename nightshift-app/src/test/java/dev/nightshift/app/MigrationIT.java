@@ -3,8 +3,10 @@ package dev.nightshift.app;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.nightshift.app.domain.BusinessDayStatus;
+import dev.nightshift.app.domain.FileStatus;
 import dev.nightshift.app.domain.InventoryFormat;
 import dev.nightshift.app.domain.SalesFormat;
+import dev.nightshift.app.domain.StoreDayStatus;
 import dev.nightshift.app.domain.TaxCode;
 import java.util.Arrays;
 import java.util.List;
@@ -54,6 +56,8 @@ class MigrationIT {
         assertThat(allowedValues("ops.business_day", "status")).isEqualTo(names(BusinessDayStatus.values()));
         assertThat(allowedValues("central.store", "sales_format")).isEqualTo(names(SalesFormat.values()));
         assertThat(allowedValues("central.store", "inventory_format")).isEqualTo(names(InventoryFormat.values()));
+        assertThat(allowedValues("ops.store_day_status", "status")).isEqualTo(names(StoreDayStatus.values()));
+        assertThat(allowedValues("ops.file_registry", "status")).isEqualTo(names(FileStatus.values()));
         assertThat(jdbc.queryForList("SELECT tax_code FROM central.tax_code ORDER BY tax_code", String.class))
                 .isEqualTo(names(TaxCode.values()));
     }

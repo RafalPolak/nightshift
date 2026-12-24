@@ -10,11 +10,13 @@ import dev.nightshift.framework.params.RunParameters;
 import dev.nightshift.framework.task.SqlTask;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.step.Step;
 
 class JobConventionsIT {
 
@@ -73,6 +75,37 @@ class JobConventionsIT {
 
         assertThat(platform.run(job).getExitStatus().getExitCode()).isEqualTo("NOOP");
         assertThat(platform.run(job, RunParameters.rerun(DAY, 1)).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+    }
+
+    @Test
+    void flowsContinueAfterFindingsAndRepeatWhatLooksAtTheOutsideWorld() throws Exception {
+        JobConventions conventions = platform.factory.conventions();
+        AtomicInteger looked = new AtomicInteger();
+        AtomicInteger worked = new AtomicInteger();
+        Step look = JobConventions.repeatable(
+                platform.factory.step("flowJob", new TaskStep("look", context -> looked.incrementAndGet())));
+        Step work = platform.factory.step("flowJob", new TaskStep("work", context -> worked.incrementAndGet()));
+        Step check = platform.factory.step("flowJob", new TaskStep("check", context -> {
+            if (looked.get() < 2) {
+                throw new IllegalStateException("not yet");
+            }
+            return 0;
+        }));
+        Job job = conventions
+                .job("flowJob")
+                .flow(look)
+                .on(JobConventions.ANY_COMPLETED)
+                .to(work)
+                .on(JobConventions.ANY_COMPLETED)
+                .to(check)
+                .end()
+                .build();
+
+        assertThat(look.getName()).isEqualTo("flowJob.look");
+        assertThat(platform.run(job).getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(platform.run(job).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(looked).hasValue(2);
+        assertThat(worked).hasValue(1);
     }
 
     @Test

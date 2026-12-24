@@ -26,6 +26,16 @@ public class BusinessDayRepository {
                 .optional();
     }
 
+    /** Makes sure that a day exists, without touching the status of an existing one. */
+    public void openIfAbsent(BusinessDate date) {
+        jdbc.sql("""
+                        INSERT INTO ops.business_day (business_date, status, opened_at) VALUES (:date, 'OPEN', :now)
+                        ON CONFLICT (business_date) DO NOTHING""")
+                .param("date", date.value())
+                .param("now", OffsetDateTime.now(clock))
+                .update();
+    }
+
     /** Starts the processing of a day. For a rerun, this also opens a closed day again. */
     public void open(BusinessDate date) {
         jdbc.sql("""

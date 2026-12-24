@@ -23,7 +23,7 @@ run a job again without creating duplicates or losing rows. There are two differ
 
    | Data | Method |
    |---|---|
-   | Master data (`store`, `product`) | Upsert by natural key |
+   | Master data (`store`, `product`) | Upsert by natural key, but never replace a row from a later business date |
    | Staging and per-day facts | Delete the rows of that business date and store, then insert |
 
 5. The delete runs when an import starts from the beginning, and never when it continues. The mark that it is done is

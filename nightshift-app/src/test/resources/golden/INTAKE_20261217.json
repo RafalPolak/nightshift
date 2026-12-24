@@ -1,0 +1,195 @@
+{
+  "businessDate" : "2026-12-17",
+  "expectedFiles" : 18,
+  "validFiles" : 16,
+  "completeness" : 0.8888,
+  "stores" : [
+    {
+      "storeId" : "0001",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0001_20261217.csv",
+          "sha256" : "a8c1ec6f490cf90eb2f84065d7ee91718ccd6536e80e3aadc3adf5185a06701c",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0001_20261217.csv",
+          "sha256" : "8738399e26410f7e9b79d1669a638e51e9ed9421fbf0fff87b0bc408b11948e8",
+          "recordCount" : 713,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0001_20261217.json",
+          "sha256" : "aca0f6b4bdf71540473e50b6e24893a55349db6eb6f875ba353f206084139a30",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0002",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0002_20261217.csv",
+          "sha256" : "9a0a6fe5be84470a37bfad7967dc46d7641c14aca415df5f266ea4a63cbe024a",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0002_20261216.csv",
+          "sha256" : "191d3b18dbda8e5816b357c00ac3b3ef334b727c4acad5ba13d9dd68364fe727",
+          "recordCount" : 703,
+          "status" : "DUPLICATE",
+          "reason" : "Same content as SALES_0002_20261216.csv of 2026-12-16"
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0002_20261217.csv",
+          "sha256" : "7c677313fd08fcc8fe4bc85eed756bb1a29a0fbb1848b36ccfce9089e17310c1",
+          "recordCount" : 707,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0002_20261217.json",
+          "sha256" : "faa95fe2be903eccb6a6f8390a4be6a078fa403745c2fdad85e0773face2786a",
+          "recordCount" : 8,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0003",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0003_20261217.xml",
+          "sha256" : "1b6ea4577f2e3135d3b4c96ebeec315f3ac939c2ad51a17481027ef7e85fddf6",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0003_20261217.csv",
+          "sha256" : "930b6dcc8be1a8e322d0139c6bada5e9e017d87fa655a9c9aa766894efe7bee0",
+          "recordCount" : 701,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0003_20261217.json",
+          "sha256" : "0d77018fc2867a0d40756b5ad1f2be22035d3ff0b4613f7f34029abf39802aa9",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0004",
+      "status" : "LATE",
+      "note" : "TENDER_0004_20261217.json is missing",
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0004_20261217.csv",
+          "sha256" : "80e305291d4529b97d99143a5eb67dc1b36b3ea219b6c6725239aa1f89ec4435",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0004_20261217.csv",
+          "sha256" : "c581819480c21d522445c0837ea8dcfeaa6228b85314973fe0d0bbcec263aaa3",
+          "recordCount" : 704,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0005",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0005_20261217.csv",
+          "sha256" : "c29aea2d9c0ca4c4ad29487883646445861bfe8d39c732aea5d0b3d4e8b5bba2",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0005_20261217.dat",
+          "sha256" : "771af7f483ded59281dbb11c76aa68367263d22e6de5bb4255fa3785f0979a5b",
+          "recordCount" : 700,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0005_20261217.json",
+          "sha256" : "1302b726dc52d3fd80dbe278eb389c5c7dd59e5150fdeac0fead8613bd35b4a9",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0006",
+      "status" : "QUARANTINED",
+      "note" : "INVENTORY_0006_20261217.csv: The checksum differs from the manifest",
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0006_20261217.csv",
+          "sha256" : "4ec93df24fbfe1375c14525ecf39c9f79011f92c3f171d279321c6cfd7005e37",
+          "recordCount" : 120,
+          "status" : "QUARANTINED",
+          "reason" : "The checksum differs from the manifest"
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0006_20261217.csv",
+          "sha256" : "2ffbfb63a074e82d9a910eb2ca6c7a052b1b6e35d8a31c2dd1c550670bfec769",
+          "recordCount" : 703,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0006_20261217.json",
+          "sha256" : "cf3faf36fd70a6ff0599cd0064666c1c93047d68a417b203ecabae1e26a4b40b",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    }
+  ],
+  "unknownDirectories" : [ ]
+}

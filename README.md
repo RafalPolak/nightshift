@@ -3,10 +3,9 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phases 0 to 2 of 8 are done: the build with its quality gates, the generic framework the jobs are made of,
-> and the base of the application with its database schema and example data. There are no retail jobs yet, so starting
-> the application does nothing useful so far. The [implementation plan](docs/PLAN.md) describes the ten jobs and the
-> order in which they arrive.
+> **Status:** phases 0 to 3 of 8 are done: the build with its quality gates, the generic framework, the base of the
+> application, and the first five jobs. They run in the tests; starting them from outside comes with phase 6. The
+> [implementation plan](docs/PLAN.md) describes all ten jobs and the order in which they arrive.
 
 ## Requirements
 
@@ -69,6 +68,20 @@ piece of work.
 
 [`sample-data`](sample-data) holds the files of six stores for two business days, including planted defects, and explains
 how to generate more.
+
+## Jobs so far
+
+| # | Job | What it does |
+|---|---|---|
+| 1 | `masterDataSyncJob` | Brings stores, products and opening stock up to date |
+| 2 | `storeFileIntakeJob` | Checks what the stores have delivered and sets unusable files aside |
+| 3 | `salesImportJob` | Imports till transactions, all stores in parallel |
+| 4 | `inventoryImportJob` | Imports stock counts |
+| 5 | `tenderImportJob` | Imports takings by register and means of payment |
+
+Jobs 1 and 3 to 5 are declared with the same generic import step, in
+[`MasterDataJobs`](nightshift-app/src/main/java/dev/nightshift/app/jobs/imports/MasterDataJobs.java) and
+[`StoreFileImportJobs`](nightshift-app/src/main/java/dev/nightshift/app/jobs/imports/StoreFileImportJobs.java).
 
 ## Documentation
 

@@ -61,6 +61,34 @@ class OutputTest {
     }
 
     @Test
+    void anUpsertCanKeepNewerRows() {
+        TableWrite<Price> write = TableWrite.upsert("s.price", Price.class, "item_name");
+        NamedParameterJdbcOperations jdbc = mock();
+        when(jdbc.batchUpdate(anyString(), any(SqlParameterSource[].class))).thenReturn(new int[] {0});
+
+        assertThat(write.keepingNewer("unit_price").sql()).endsWith(" WHERE s.price.unit_price <= EXCLUDED.unit_price");
+        write.keepingNewer("unit_price").write(jdbc, List.of(new Price("a", BigDecimal.ONE)));
+        assertThatThrownBy(() -> write.keepingNewer("sku")).hasMessageContaining("'sku' must be one of its columns");
+        assertThatThrownBy(() -> TableWrite.insert("price", Price.class).keepingNewer("unit_price"))
+                .hasMessageContaining("Only an upsert");
+    }
+
+    @Test
+    void smallFilesAreReplacedInOneMove() throws Exception {
+        Path target = directory.resolve("new/directory/report.json");
+        AtomicFiles.write(target, "zażółć");
+        AtomicFiles.copy(target, directory.resolve("copy.json"));
+        AtomicFiles.write(target, "second");
+
+        assertThat(target).hasContent("second");
+        assertThat(directory.resolve("copy.json")).hasContent("zażółć");
+        assertThat(target.getParent())
+                .isDirectoryNotContaining(file -> file.toString().endsWith(".part"));
+        assertThatThrownBy(() -> AtomicFiles.copy(directory.resolve("missing"), target))
+                .isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
     void noticesRowsThatWereNotWritten() {
         NamedParameterJdbcOperations jdbc = mock();
         when(jdbc.batchUpdate(anyString(), any(SqlParameterSource[].class))).thenReturn(new int[] {1, 0});

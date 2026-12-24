@@ -127,11 +127,10 @@ public final class AtomicFileItemWriter<T> implements ItemStreamWriter<T> {
     }
 
     /** The checksum comes first, so that whoever finds the file also finds its checksum. */
-    private void publishChecksum() throws IOException {
-        Path checksumFile = target.resolveSibling(target.getFileName() + ".sha256");
-        Path checksumPart = target.resolveSibling(target.getFileName() + ".sha256.part");
-        Files.writeString(checksumPart, Checksums.sha256(part) + "  " + target.getFileName() + "\n");
-        Files.move(checksumPart, checksumFile, StandardCopyOption.ATOMIC_MOVE);
+    private void publishChecksum() {
+        AtomicFiles.write(
+                target.resolveSibling(target.getFileName() + ".sha256"),
+                Checksums.sha256(part) + "  " + target.getFileName() + "\n");
     }
 
     private BufferedWriter requireOpen() {

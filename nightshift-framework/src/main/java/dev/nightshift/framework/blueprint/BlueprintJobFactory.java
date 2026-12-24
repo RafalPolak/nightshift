@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentSkipListMap;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.builder.SimpleJobBuilder;
+import org.springframework.batch.core.step.Step;
 
 /** Builds Spring Batch jobs from blueprints. A new import, reconciliation or export is one call to {@link #create}. */
 public final class BlueprintJobFactory {
@@ -27,6 +28,11 @@ public final class BlueprintJobFactory {
                 .start(steps.assemble(blueprint.name(), blueprint.steps().getFirst()));
         blueprint.steps().stream().skip(1).forEach(step -> job.next(steps.assemble(blueprint.name(), step)));
         return job.build();
+    }
+
+    /** Builds a single step, for hand-written jobs that use a blueprint among other steps. */
+    public Step step(String jobName, StepBlueprint blueprint) {
+        return steps.assemble(jobName, blueprint);
     }
 
     /** All blueprints this factory has built, by name. */

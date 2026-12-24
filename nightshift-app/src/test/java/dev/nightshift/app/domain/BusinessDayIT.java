@@ -12,8 +12,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.nightshift.app.IntegrationTest;
+import dev.nightshift.app.Scenario;
 import dev.nightshift.framework.params.BusinessDate;
+import java.io.IOException;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,6 +33,23 @@ class BusinessDayIT {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private Scenario scenario;
+
+    @BeforeEach
+    void emptyDatabase() throws IOException {
+        scenario.reset();
+    }
+
+    @Test
+    void openingAnExistingDayIfAbsentLeavesItsStatusAlone() {
+        days.openIfAbsent(DAY);
+        days.moveTo(DAY, INTAKE_DONE);
+        days.openIfAbsent(DAY);
+
+        assertThat(days.findStatus(DAY)).contains(INTAKE_DONE);
+    }
 
     @Test
     void aDayPassesThroughAllStatusesAndCanBeOpenedAgain() {

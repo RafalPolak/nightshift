@@ -26,16 +26,23 @@ public final class TableWrite<T extends Record> {
     private final RecordLayout<T> layout;
     private final List<String> keyColumns;
     private final List<Match> replaced;
+    private final @Nullable String versionColumn;
 
-    private TableWrite(String table, RecordLayout<T> layout, List<String> keyColumns, List<Match> replaced) {
+    private TableWrite(
+            String table,
+            RecordLayout<T> layout,
+            List<String> keyColumns,
+            List<Match> replaced,
+            @Nullable String versionColumn) {
         this.table = identifier(table);
         this.layout = layout;
         this.keyColumns = keyColumns;
         this.replaced = replaced;
+        this.versionColumn = versionColumn;
     }
 
     public static <T extends Record> TableWrite<T> insert(String table, Class<T> type) {
-        return new TableWrite<>(table, RecordLayout.of(type), List.of(), List.of());
+        return new TableWrite<>(table, RecordLayout.of(type), List.of(), List.of(), null);
     }
 
     /** Inserts new rows and updates existing ones. The table needs a unique index on exactly these columns. */
@@ -45,13 +52,25 @@ public final class TableWrite<T extends Record> {
         if (keys.isEmpty() || !layout.columns().containsAll(keys)) {
             throw new IllegalArgumentException("Key columns " + keys + " must be columns of " + layout.columns());
         }
-        return new TableWrite<>(table, layout, keys, List.of());
+        return new TableWrite<>(table, layout, keys, List.of(), null);
     }
 
     /** Declares which rows belong to one run and are removed before that run is repeated. */
     public TableWrite<T> replacing(Match first, Match... others) {
         List<Match> matches = Stream.concat(Stream.of(first), Stream.of(others)).toList();
-        return new TableWrite<>(table, layout, keyColumns, matches);
+        return new TableWrite<>(table, layout, keyColumns, matches, versionColumn);
+    }
+
+    /**
+     * Leaves a row alone when it has a higher value in this column than the record to be written. Processing an old
+     * business date again then does not undo what later days have delivered.
+     */
+    public TableWrite<T> keepingNewer(String column) {
+        if (keyColumns.isEmpty() || !layout.columns().contains(column)) {
+            throw new IllegalArgumentException("Only an upsert can keep newer rows, and '" + column
+                    + "' must be one of its columns " + layout.columns());
+        }
+        return new TableWrite<>(table, layout, keyColumns, replaced, column);
     }
 
     /** Removes the rows declared with {@link #replacing}; does nothing when there are none declared. */
@@ -75,7 +94,7 @@ public final class TableWrite<T extends Record> {
                 .map(record -> new MapSqlParameterSource(layout.sqlValues(record)))
                 .toArray(SqlParameterSource[]::new);
         for (int count : jdbc.batchUpdate(sql(), batch)) {
-            if (count == 0) {
+            if (count == 0 && versionColumn == null) {
                 throw new EmptyResultDataAccessException("A row was not written to " + table, 1);
             }
         }
@@ -89,10 +108,13 @@ public final class TableWrite<T extends Record> {
             return insert;
         }
         // Updating the keys as well keeps the statement valid when a table consists of key columns only.
-        return insert + " ON CONFLICT (" + String.join(", ", keyColumns) + ") DO UPDATE SET "
+        String upsert = insert + " ON CONFLICT (" + String.join(", ", keyColumns) + ") DO UPDATE SET "
                 + columns.stream()
                         .map(column -> column + " = EXCLUDED." + column)
                         .collect(Collectors.joining(", "));
+        return versionColumn == null
+                ? upsert
+                : upsert + " WHERE " + table + "." + versionColumn + " <= EXCLUDED." + versionColumn;
     }
 
     private static String identifier(String name) {
