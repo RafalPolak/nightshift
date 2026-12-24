@@ -86,7 +86,7 @@ class StoreFileIntakeJobConfig {
         JobExecutionDecider decider = new CompletenessDecider(properties.intake());
 
         return conventions
-                .job(JOB)
+                .job(JOB, "Checks what the stores have delivered and sets unusable files aside")
                 .flow(prepare)
                 .on(JobConventions.ANY_COMPLETED)
                 .to(inspectStores)

@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 to 5 done** · last updated 2026-12-24
+> Status: **approved, phases 0 to 6 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -381,16 +381,19 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/v1/jobs` | Registered jobs with descriptions |
-| `POST /api/v1/jobs/{name}/executions` `{businessDate, rerun?}` | Start a job asynchronously (202 + execution id) |
-| `GET /api/v1/executions/{id}` | Status, step summaries, read, write and skip counts |
-| `POST /api/v1/executions/{id}/restart` · `/stop` | Restart or stop a run |
-| `GET /api/v1/business-days/{date}` | Day status, per-store status, KPIs |
-| `GET /api/v1/business-days/{date}/discrepancies` · `/rejects` | Paged exception lists |
+| `GET /api/v1/jobs` | All jobs with descriptions |
+| `POST /api/v1/jobs/{name}/executions` `{businessDate, rerun?}` | Start a job in the background, or continue the last run if it has failed (202) |
+| `GET /api/v1/executions` `?businessDate&job&limit` | Latest executions, including those started by the end-of-day job |
+| `GET /api/v1/executions/{id}` | One execution with its steps, counts and the cause of a failure |
+| `POST /api/v1/executions/{id}/restart` · `/stop` | Continue or stop a run |
+| `GET /api/v1/business-days` · `/{date}` | Status of the days; one day with its stores |
+| `GET /api/v1/business-days/{date}/discrepancies` · `/rejects` | Findings, page by page |
 
-- Errors use RFC 9457 `ProblemDetail`. OpenAPI is served through Swagger UI.
-- **Scheduler:** a cron trigger for D-1 (off by default in the demo, for example `0 30 2 * * *`). A single instance is safe because Spring Batch refuses a concurrent execution of the same job instance.
-- **CLI mode:** `docker compose run --rm nightshift --spring.batch.job.name=endOfDayCloseJob businessDate=2026-12-17,java.time.LocalDate`. The type is needed because it is part of the job identity (ADR-0003); phase 6 adds a script that fills it in.
+- Errors are RFC 9457 problem details. The API is documented at `/swagger-ui.html`.
+- **One job at a time**, across all processes, with automatic recovery after a crash (ADR-0004).
+- **Schedule:** `nightshift.schedule.end-of-day-cron` runs the end-of-day job for the day before; off by default. If it fires several times a night, for example `0 30 2-6 * * *`, a failed day is continued and a closed one left alone.
+- **Command line:** `run <job> <date> [--rerun]` and `restart <execution id>` run one job and end with exit code 0 (completed), 1 (failed) or 2 (refused).
+- **No login:** the API listens on this computer only, unless `NIGHTSHIFT_ADDRESS` says otherwise.
 - **Runbook** (`docs/runbook.md`): restart a failed run, reprocess a date, handle a late store, release a quarantined file.
 
 ---
@@ -402,7 +405,8 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 | Unit | JUnit 6, AssertJ, Mockito, `@TempDir` | Every framework class: reader and writer factories, `RecordLayout`, SQL generation, merge-join (all key orderings, empty sides, unsorted input raises an error), reconcilers and tolerance boundaries, skip classification, partitioner, tasklets, validators, MDC decorator; domain mappers |
 | Job integration | `@SpringBatchTest` + `@SpringBootTest` + Testcontainers PostgreSQL (`@ServiceConnection`, one shared container) | Per job: happy path; defective input (skip counts, reject rows); empty input (`NOOP`); idempotent rerun (no duplicates); **restart after an injected failure resumes at the checkpoint**; output files compared with golden files |
 | End to end | Full `endOfDayCloseJob` over the committed sample data for both days | Final DB state and outbox golden files |
-| Web | MockMvc / `RestTestClient` slices | Ops API, including `ProblemDetail` errors |
+| Web | `MockMvcTester` on the whole application | API including errors; jobs that are really run |
+| Interruption | PostgreSQL | Every job continued after an interruption behind its last record; crash, stop and shutdown in the middle of an import |
 | Architecture | ArchUnit | Module dependency rule, no field injection, no retail types in the framework, no `System.out`, jobs only through the factory or a `*JobConfig` class |
 | Container smoke | `scripts/smoke-test` | `compose up`, trigger EOD, wait for COMPLETED, assert outbox files |
 
@@ -453,7 +457,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | 3. Ingestion ✅ | Jobs 1–5 + integration tests | All scenarios pass per job |
 | 4. Reconcile, consolidate, export ✅ | Jobs 6–9 + golden files | All scenarios pass per job; results match a second calculation from the raw files |
 | 5. Orchestration ✅ | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | All outputs of both days match `docs/example-output`, which was checked against a second calculation |
-| 6. Ops surface | REST API, OpenAPI, scheduler, CLI mode + tests | Web slice tests pass |
+| 6. Ops surface ✅ | REST API, OpenAPI, scheduler, CLI mode + tests | API tests pass; the real process was killed during imports and lost nothing |
 | 7. Observability and Docker | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | `docker compose up` + `run-eod` produce the outbox |
 | 8. Docs and hardening | `architecture.md`, `jobs.md`, `runbook.md`, example outputs, final coverage report | All gates pass; docs complete |
 
@@ -470,7 +474,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | Testcontainers 2.x artifact renames | Resolved in phase 1 (`testcontainers-postgresql`) |
 | Covering configuration and glue code | Glue stays thin because jobs are declarations; integration tests load the real context |
 | Parallel partitions exhausting connections | Thread count is checked against the Hikari pool size at startup. A partition needs 1 connection, a reconciliation 3 (two open queries and the transaction) |
-| springdoc compatibility with Boot 4.2 | If it is not compatible, ship a static OpenAPI file instead |
+| springdoc compatibility with Boot 4.2 | Resolved in phase 6: works with 3.3.0. Its `swagger-core` asks for a newer Jackson than Spring Boot provides, which the build rules allow as a documented exception |
 
 ---
 

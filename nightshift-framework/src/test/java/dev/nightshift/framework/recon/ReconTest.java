@@ -80,7 +80,7 @@ class ReconTest {
 
     @Test
     void continuesAtEveryPossibleCheckpoint() throws Exception {
-        for (int done = 0; done <= 5; done++) {
+        for (int done = 0; done <= 6; done++) {
             ExecutionContext checkpoint = new ExecutionContext();
             MergeJoinItemReader<Integer, Integer, Integer> first =
                     reader(new ListSource(1, 2, 4), new ListSource(2, 3, 5));
@@ -96,7 +96,7 @@ class ReconTest {
 
             assertThat(readAll(second))
                     .isEqualTo(List.of("1:1,null", "2:2,2", "3:null,3", "4:4,null", "5:null,5")
-                            .subList(done, 5));
+                            .subList(Math.min(done, 5), 5));
         }
     }
 

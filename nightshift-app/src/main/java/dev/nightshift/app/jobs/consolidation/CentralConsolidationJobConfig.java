@@ -130,7 +130,7 @@ class CentralConsolidationJobConfig {
     Job centralConsolidationJob(ConsolidationGuard guard) {
         JobConventions conventions = jobs.conventions();
         return conventions
-                .job(JOB)
+                .job(JOB, "Posts the reconciled day to the central tables")
                 .start(JobConventions.repeatable(jobs.step(JOB, new TaskStep("guard", guard))))
                 .next(jobs.step(
                         JOB,

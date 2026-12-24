@@ -3,9 +3,8 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phases 0 to 5 of 8 are done: the build with its quality gates, the generic framework, and all ten jobs. They
-> run in the tests; starting them from outside comes with phase 6. The [implementation plan](docs/PLAN.md) describes the
-> jobs and the remaining phases.
+> **Status:** phases 0 to 6 of 8 are done: all ten jobs, a REST API, a nightly schedule and a command line. Docker images,
+> monitoring and the runbook follow. The [implementation plan](docs/PLAN.md) describes the remaining phases.
 
 ## Requirements
 
@@ -25,6 +24,72 @@ The commands are for PowerShell. On Linux and macOS use `./mvnw` instead of `.\m
 | Format the code | `.\mvnw.cmd spotless:apply` |
 
 The coverage report of each module is written to `<module>/target/site/jacoco/index.html`.
+
+## Try it
+
+Until there is a Docker Compose file (phase 7), start a database by hand. The usual ports 5432 and 8080 are often taken
+by other projects, so this example uses 5439 and 8085:
+
+```powershell
+docker run -d --name nightshift-db -e POSTGRES_USER=nightshift -e POSTGRES_PASSWORD=nightshift -p 127.0.0.1:5439:5432 postgres:18-alpine
+```
+
+Build the application and put the sample files into its inbox:
+
+```powershell
+.\mvnw.cmd -DskipTests package
+```
+
+```powershell
+New-Item -ItemType Directory -Force runtime\data | Out-Null; Copy-Item -Recurse sample-data\inbox runtime\data\inbox
+```
+
+Set these variables in every PowerShell window you use for this example:
+
+```powershell
+$env:NIGHTSHIFT_DB_URL = 'jdbc:postgresql://localhost:5439/nightshift'; $env:NIGHTSHIFT_DB_PASSWORD = 'nightshift'; $env:NIGHTSHIFT_PORT = '8085'
+```
+
+Start the server:
+
+```powershell
+java -jar nightshift-app\target\nightshift-app-0.1.0-SNAPSHOT.jar
+```
+
+Now open <http://localhost:8085/swagger-ui.html>, or close both sample days from a second PowerShell window:
+
+```powershell
+Invoke-RestMethod -Method Post http://localhost:8085/api/v1/jobs/endOfDayCloseJob/executions -ContentType application/json -Body '{"businessDate":"2026-12-16"}'
+```
+
+```powershell
+Invoke-RestMethod -Method Post http://localhost:8085/api/v1/jobs/endOfDayCloseJob/executions -ContentType application/json -Body '{"businessDate":"2026-12-17"}'
+```
+
+The results are in `runtime\data\outbox`, for example the summary `2026-12-17\EOD_SUMMARY_20261217.md`.
+
+A single job can also be run without the server, from a window with the variables above. The exit code is 0 when the job
+has completed, 1 when it has failed and 2 when it could not be started:
+
+```powershell
+java -jar nightshift-app\target\nightshift-app-0.1.0-SNAPSHOT.jar run endOfDayCloseJob 2026-12-17 --rerun
+```
+
+To remove the example again, stop the server, delete the directory `runtime` and remove the database:
+
+```powershell
+docker rm -f nightshift-db
+```
+
+### Settings
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `NIGHTSHIFT_DB_URL`, `NIGHTSHIFT_DB_USER`, `NIGHTSHIFT_DB_PASSWORD` | local database `nightshift` | Database connection |
+| `NIGHTSHIFT_DATA` | `./runtime/data` | Directory with inbox, outbox, archive and quarantine |
+| `NIGHTSHIFT_PORT` | `8080` | Port of the API |
+| `NIGHTSHIFT_ADDRESS` | `127.0.0.1` | The API has no login, so by default only this computer can reach it |
+| `NIGHTSHIFT_END_OF_DAY_CRON` | `-` (off) | When to close the day before, for example `0 30 2-6 * * *` for 2:30 with hourly retries |
 
 ## Quality gates
 
@@ -102,6 +167,7 @@ these files, so they always match the code.
 - [ADR-0001: Declare jobs through generic step blueprints](docs/adr/0001-generic-step-blueprints.md)
 - [ADR-0002: One database and one transaction manager](docs/adr/0002-single-database-and-transaction-manager.md)
 - [ADR-0003: Idempotency, restart and rerun](docs/adr/0003-idempotency-and-restart.md)
+- [ADR-0004: One job at a time, guarded by the database](docs/adr/0004-one-job-at-a-time.md)
 
 ## Troubleshooting
 
@@ -111,6 +177,14 @@ certificate store in the current session:
 
 ```powershell
 $env:MAVEN_OPTS = '-Djavax.net.ssl.trustStoreType=Windows-ROOT'
+```
+
+**Rancher Desktop loses Docker a few minutes after its start.** If its log says `unable to verify the first certificate`,
+Rancher rejects the certificate of its own Kubernetes and gives up. Nightshift does not need Kubernetes, so it can be
+switched off. This restarts the containers:
+
+```powershell
+rdctl set --kubernetes.enabled=false
 ```
 
 ## License

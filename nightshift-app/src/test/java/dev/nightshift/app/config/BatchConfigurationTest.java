@@ -15,10 +15,10 @@ class BatchConfigurationTest {
 
     @Test
     void refusesMorePartitionsThanTheConnectionPoolCanServe() {
-        assertThatCode(() -> BatchConfiguration.requireEnoughConnections(12, 8)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> BatchConfiguration.requireEnoughConnections(11, 8))
+        assertThatCode(() -> BatchConfiguration.requireEnoughConnections(13, 8)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> BatchConfiguration.requireEnoughConnections(12, 8))
                 .hasMessage("nightshift.batch.partition-threads=8 needs spring.datasource.hikari.maximum-pool-size"
-                        + " of at least 12 but it is 11");
+                        + " of at least 13 but it is 12");
     }
 
     @Test

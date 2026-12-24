@@ -57,8 +57,12 @@ record JsonFormat() implements FileFormat {
 
         private @Nullable JsonParser parser;
 
+        /** A restart may continue behind the last record, and then reads once more after the end. */
+        private boolean finished;
+
         @Override
         public void open(Resource resource) throws Exception {
+            finished = false;
             parser = MAPPER.createParser(resource.getInputStream());
             if (parser.nextToken() != JsonToken.START_ARRAY) {
                 throw new ParseException(resource.getDescription() + " must contain a JSON array");
@@ -67,10 +71,14 @@ record JsonFormat() implements FileFormat {
 
         @Override
         public @Nullable ObjectNode read() {
+            if (finished) {
+                return null;
+            }
             JsonParser open = Objects.requireNonNull(parser, "Reader must be open before it can be read");
             try {
                 JsonToken token = open.nextToken();
                 if (token == JsonToken.END_ARRAY) {
+                    finished = true;
                     return null;
                 }
                 if (token != JsonToken.START_OBJECT) {

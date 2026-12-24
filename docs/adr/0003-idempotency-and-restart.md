@@ -48,8 +48,8 @@ run a job again without creating duplicates or losing rows. There are two differ
   transaction.
 - Closing stock is the starting point of the next day. After an earlier day has been repeated, the days after it have to
   be repeated as well, in order.
-- Every job needs two tests for this: a restart after a forced failure, and a rerun that leaves no duplicates or
-  leftovers.
+- Every job needs tests for this: a restart after a forced failure, a restart after an interruption behind the last
+  record, and a rerun that leaves no duplicates or leftovers.
 
 ## Alternatives considered
 

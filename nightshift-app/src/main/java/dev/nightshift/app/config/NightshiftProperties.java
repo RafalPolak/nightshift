@@ -9,6 +9,7 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.ZoneId;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -17,11 +18,13 @@ import org.springframework.validation.annotation.Validated;
  * Settings of the application.
  *
  * @param dataDirectory where inbox, outbox, quarantine and archive are located
+ * @param zone time zone of headquarters, which decides what "yesterday" means for the nightly run
  */
 @Validated
 @ConfigurationProperties("nightshift")
 public record NightshiftProperties(
         @NotNull Path dataDirectory,
+        @NotNull @DefaultValue("Europe/Berlin") ZoneId zone,
         @Valid @DefaultValue Batch batch,
         @Valid @DefaultValue Intake intake,
         @Valid @DefaultValue Reconciliation reconciliation,

@@ -36,9 +36,10 @@ class BatchConfiguration {
 
     /**
      * Connections needed besides one per partition: three imports run side by side, and each has a thread that waits for
-     * its partitions and records their progress. One more is left for everything else.
+     * its partitions and records their progress. One more holds the lock that lets only one job run at a time, and one is
+     * left for everything else.
      */
-    static final int CONNECTIONS_BESIDE_PARTITIONS = 4;
+    static final int CONNECTIONS_BESIDE_PARTITIONS = 5;
 
     @Bean
     Clock clock() {

@@ -121,6 +121,16 @@ class ObservabilityTest {
     }
 
     @Test
+    void stoppingAJobIsNoError() {
+        outcome.afterJob(job(1, "importJob", BatchStatus.STOPPED));
+
+        assertThat(logged.list)
+                .singleElement()
+                .extracting(ILoggingEvent::getLevel)
+                .isEqualTo(Level.WARN);
+    }
+
+    @Test
     void aJobWithoutStepsKeepsItsExitStatus() {
         JobExecution job = job(1, "importJob", BatchStatus.COMPLETED);
         job.setExitStatus(ExitStatus.NOOP);

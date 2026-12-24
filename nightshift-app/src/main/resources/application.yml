@@ -13,6 +13,33 @@ spring:
     jdbc:
       table-prefix: batch.BATCH_
       initialize-schema: never  # Flyway owns every table, see ADR-0002
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true  # a misspelled "rerun" must not start an ordinary run
+  lifecycle:
+    timeout-per-shutdown-phase: 60s  # time for a running job to stop at its next checkpoint
+  mvc:
+    format:
+      date: iso
+    problemdetails:
+      enabled: true
+  web:
+    locale: en
+    locale-resolver: fixed
+
+server:
+  # The API has no login. It is therefore reachable from this computer only, unless configured otherwise.
+  address: ${NIGHTSHIFT_ADDRESS:127.0.0.1}
+  port: ${NIGHTSHIFT_PORT:8080}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
 
 nightshift:
-  data-directory: ./runtime/data
+  data-directory: ${NIGHTSHIFT_DATA:./runtime/data}
+  zone: Europe/Berlin
+  schedule:
+    # Runs the end-of-day job for the day before; "-" switches it off. With "0 30 2-6 * * *" it starts at 2:30 and
+    # tries again every hour until the day is closed, for example because files were late.
+    end-of-day-cron: "${NIGHTSHIFT_END_OF_DAY_CRON:-}"

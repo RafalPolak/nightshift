@@ -25,7 +25,24 @@ class ArchitectureTest {
                 .resideInAPackage("..app.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..app.config..", "..app.files..", "..app.datagen..", "..app.jobs..")
+                .resideInAnyPackage(
+                        "..app.config..",
+                        "..app.files..",
+                        "..app.datagen..",
+                        "..app.jobs..",
+                        "..app.ops..",
+                        "..app.api..")
+                .check(classes);
+    }
+
+    @Test
+    void jobsDoNotKnowWhoStartsThem() {
+        noClasses()
+                .that()
+                .resideInAPackage("..app.jobs..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("..app.ops..", "..app.api..")
                 .check(classes);
     }
 

@@ -57,6 +57,8 @@ public final class JobOutcomeListener implements JobExecutionListener {
                 + (reasons.isEmpty() ? "" : " " + reasons);
         if (execution.getStatus() == BatchStatus.COMPLETED) {
             log.info(line);
+        } else if (execution.getStatus() == BatchStatus.STOPPED) {
+            log.warn("{} - start the job again with the same parameters to continue", line);
         } else {
             log.error("{} - start the job again with the same parameters to continue from the last checkpoint", line);
         }

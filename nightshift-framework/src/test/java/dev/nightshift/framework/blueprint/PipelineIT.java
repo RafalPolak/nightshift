@@ -79,7 +79,7 @@ class PipelineIT {
         })));
         JobConventions conventions = platform.factory.conventions();
         pipeline = conventions
-                .job(PIPELINE)
+                .job(PIPELINE, "Runs the others")
                 .start(child(first))
                 .next(conventions.parallel(
                         PIPELINE, "together", new SimpleAsyncTaskExecutor("job-"), child(importing), child(breaking)))

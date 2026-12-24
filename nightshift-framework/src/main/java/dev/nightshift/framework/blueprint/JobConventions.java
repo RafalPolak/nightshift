@@ -6,7 +6,10 @@ import dev.nightshift.framework.observability.RejectTally;
 import dev.nightshift.framework.params.BusinessDateParametersValidator;
 import dev.nightshift.framework.params.RunContext;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.Map;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.springframework.batch.core.BatchStatus;
@@ -40,19 +43,32 @@ public final class JobConventions {
 
     private final BatchPlatform platform;
     private final RejectTally rejects = new RejectTally();
+    private final Map<String, String> descriptions = new ConcurrentSkipListMap<>();
 
     public JobConventions(BatchPlatform platform) {
         this.platform = platform;
     }
 
-    /** Starts a job that follows the conventions. */
-    public JobBuilder job(String name) {
+    /**
+     * Starts a job that follows the conventions.
+     *
+     * @param description what the job does, for the people who operate it
+     */
+    public JobBuilder job(String name, String description) {
+        if (descriptions.putIfAbsent(name, description) != null) {
+            throw new IllegalArgumentException("There is already a job named " + name);
+        }
         return new JobBuilder(StepBlueprint.requireValidName(name), platform.jobRepository())
                 .validator(new BusinessDateParametersValidator())
                 .observationRegistry(platform.observations())
                 // Spring Batch calls afterJob in reverse order: the summary still has its logging context.
                 .listener(new LogContextJobListener())
                 .listener(new JobOutcomeListener(rejects, platform.meters()));
+    }
+
+    /** Descriptions of all jobs by name. */
+    public Map<String, String> descriptions() {
+        return Collections.unmodifiableMap(descriptions);
     }
 
     /** Creates a step that is put together when it runs. */

@@ -71,6 +71,23 @@ class FileFormatTest {
                 .containsExactly("b", "c");
     }
 
+    /** What happens when a run is interrupted after its last record but before the step is recorded as completed. */
+    @ParameterizedTest
+    @MethodSource("formats")
+    void continuesBehindTheLastRecord(FileFormat format, String content, int firstPosition) throws Exception {
+        Path file = write(content, StandardCharsets.UTF_8);
+        ExecutionContext checkpoint = new ExecutionContext();
+        ItemStreamReader<RawRecord> reader = format.reader(file, LAYOUT);
+        reader.open(checkpoint);
+        while (reader.read() != null) {
+            // until the reader has reported the end
+        }
+        reader.update(checkpoint);
+        reader.close();
+
+        assertThat(readAll(format, file, checkpoint)).isEmpty();
+    }
+
     @Test
     void csvHandlesQuotesCommentSignsAndAByteOrderMark() throws Exception {
         Path file = write("\uFEFFname,price\n\"a,\"\"1\"\"\",1\n#b,2\n\"c,3\nd,4\n", StandardCharsets.UTF_8);

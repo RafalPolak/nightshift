@@ -98,7 +98,7 @@ class EndOfDayCloseJobConfig {
             DayNotifier notifier) {
         JobConventions conventions = jobs.conventions();
         return conventions
-                .job(JOB)
+                .job(JOB, "Runs all jobs of a business day in order and closes the day")
                 .listener(new NotifyingListener(notifier))
                 .start(step(new TaskStep("openDay", this::openDay)))
                 .next(step(new TaskStep(
@@ -203,12 +203,15 @@ class EndOfDayCloseJobConfig {
         }
 
         private String reasonOf(JobExecution execution) {
+            if (execution.getStatus() == BatchStatus.STOPPED) {
+                return "it was stopped";
+            }
             String failedSteps = execution.getStepExecutions().stream()
                     .filter(step -> step.getStatus() != BatchStatus.COMPLETED)
                     .map(step -> step.getStepName().substring(JOB.length() + 1))
                     .sorted()
                     .collect(Collectors.joining(", "));
-            return failedSteps.isEmpty() ? "it was stopped" : "failed in " + failedSteps;
+            return "failed in " + failedSteps;
         }
     }
 }

@@ -10,6 +10,7 @@ import dev.nightshift.framework.params.RunParameters;
 import dev.nightshift.framework.task.SqlTask;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,7 +69,7 @@ class JobConventionsIT {
     void handWrittenJobsFollowTheSameConventions() throws Exception {
         JobConventions conventions = platform.factory.conventions();
         Job job = conventions
-                .job("specialJob")
+                .job("specialJob", "Special")
                 .start(conventions.step(
                         "specialJob", "only", (execution, context) -> conventions.noop(execution.getStepName())))
                 .build();
@@ -92,7 +93,7 @@ class JobConventionsIT {
             return 0;
         }));
         Job job = conventions
-                .job("flowJob")
+                .job("flowJob", "Flow")
                 .flow(look)
                 .on(JobConventions.ANY_COMPLETED)
                 .to(work)
@@ -114,6 +115,6 @@ class JobConventionsIT {
         platform.job(blueprint);
 
         assertThatThrownBy(() -> platform.job(blueprint)).hasMessageContaining("already a job named taskJob");
-        assertThat(platform.factory.blueprints()).containsExactly(blueprint);
+        assertThat(platform.factory.conventions().descriptions()).containsOnly(Map.entry("taskJob", "Does nothing"));
     }
 }

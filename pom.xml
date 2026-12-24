@@ -46,6 +46,7 @@
     <coverage.branch.minimum>0.90</coverage.branch.minimum>
 
     <archunit.version>1.5.1</archunit.version>
+    <springdoc.version>3.3.0</springdoc.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     <palantir-java-format.version>2.103.0</palantir-java-format.version>
@@ -63,6 +64,11 @@
         <groupId>dev.nightshift</groupId>
         <artifactId>nightshift-framework</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springdoc</groupId>
+        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        <version>${springdoc.version}</version>
       </dependency>
       <dependency>
         <groupId>com.tngtech.archunit</groupId>
@@ -101,7 +107,19 @@
                   <version>[${java.version},)</version>
                 </requireJavaVersion>
                 <banDuplicatePomDependencyVersions/>
-                <requireUpperBoundDeps/>
+                <!--
+                  swagger-core asks for Jackson 3.2, Spring Boot 4.2 comes with 3.1. springdoc is built and tested on
+                  Spring Boot 4.2 and therefore with 3.1 as well, and ApiIT generates the API description with it.
+                  Remove the exceptions when Spring Boot moves to Jackson 3.2.
+                -->
+                <requireUpperBoundDeps>
+                  <excludes>
+                    <exclude>com.fasterxml.jackson.core:jackson-annotations</exclude>
+                    <exclude>tools.jackson.core:jackson-core</exclude>
+                    <exclude>tools.jackson.core:jackson-databind</exclude>
+                    <exclude>tools.jackson.dataformat:jackson-dataformat-yaml</exclude>
+                  </excludes>
+                </requireUpperBoundDeps>
                 <bannedDependencies>
                   <message>Tests use JUnit Jupiter only.</message>
                   <excludes>

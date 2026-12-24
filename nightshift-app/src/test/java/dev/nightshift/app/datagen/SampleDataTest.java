@@ -60,7 +60,7 @@ class SampleDataTest {
     private Path directory;
 
     @Test
-    void committedFilesAreExactlyWhatTheGeneratorWrites() throws IOException {
+    void committedFilesAreExactlyWhatTheGeneratorWrites() throws Exception {
         NightshiftApplication.main(new String[] {"generate", "--out=" + directory});
 
         assertThat(contentOf(directory)).isEqualTo(contentOf(COMMITTED));
