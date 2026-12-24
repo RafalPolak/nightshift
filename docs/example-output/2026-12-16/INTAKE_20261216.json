@@ -1,0 +1,195 @@
+{
+  "businessDate" : "2026-12-16",
+  "expectedFiles" : 18,
+  "validFiles" : 18,
+  "completeness" : 1.0000,
+  "stores" : [
+    {
+      "storeId" : "0001",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0001_20261216.csv",
+          "sha256" : "4458b9728a644ab3cc6cd861cff2dc0b7cfc36278d7f1846070d578d8ca5dede",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0001_20261216.csv",
+          "sha256" : "ca6b463b42dbf53eec05ff4c11423df7df84bf2160e107b27b52283252d8fd3a",
+          "recordCount" : 700,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0001_20261216.json",
+          "sha256" : "3d5a2ffb030b288bd14801625ac3a41890ccad29aab56899a029ebc236579135",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0002",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0002_20261216.csv",
+          "sha256" : "7ee4526b1f0a07f42a11a18eaf217ead38ba4bb32429f8c923bde42b5511e459",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0002_20261216.csv",
+          "sha256" : "191d3b18dbda8e5816b357c00ac3b3ef334b727c4acad5ba13d9dd68364fe727",
+          "recordCount" : 703,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0002_20261216.json",
+          "sha256" : "6293a809ef63d82f34df8254bd92dc22d1d78c8d76ea395b3212e07c32716fc4",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0003",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0003_20261216.xml",
+          "sha256" : "979c860bef6023b05eba1b72bbd6d26fc647ad06a8cb1afadd38ad29d82e1100",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0003_20261216.csv",
+          "sha256" : "43edee6efd378a88b33eec00e6f2fe27d9992772b9cab163dba533fca9e0f680",
+          "recordCount" : 700,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0003_20261216.json",
+          "sha256" : "6867d2472b54e0d12722f4ed7f70b9a5f85c40c9c5a95f09cff26a049037afcd",
+          "recordCount" : 8,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0004",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0004_20261216.csv",
+          "sha256" : "7ed3637bda7a1de21e6f9dfb91ccc199de08ee841dcd7160b5dbce94452dd852",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0004_20261216.csv",
+          "sha256" : "32b1484561b371b3887fb95bd411b52befa3dc70c154d7c7538dab3743dc7dcb",
+          "recordCount" : 700,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0004_20261216.json",
+          "sha256" : "961b0537b0e85ea366987be9bbfff518bc8a115391359a28d12b5721522588bc",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0005",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0005_20261216.csv",
+          "sha256" : "0d30fed5745296a4079d70905e31f0ec4fd5e436383cf9b90132b7236562242c",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0005_20261216.dat",
+          "sha256" : "89902ff9ad5c621852c25e583fb1a0fc975d368bb61e3de9e773a8c13d6ab61e",
+          "recordCount" : 704,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0005_20261216.json",
+          "sha256" : "5e6636a36b4d2f5218ac59f94272b2d6d0354e50cc5caea914fd767cd923eadd",
+          "recordCount" : 8,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    },
+    {
+      "storeId" : "0006",
+      "status" : "VALIDATED",
+      "note" : null,
+      "files" : [
+        {
+          "type" : "INVENTORY",
+          "name" : "INVENTORY_0006_20261216.csv",
+          "sha256" : "7dc18b1cd03951da07f086d7a5e2096e636a5d639306507e99ce47a28992ae83",
+          "recordCount" : 120,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "SALES",
+          "name" : "SALES_0006_20261216.csv",
+          "sha256" : "4e2e8d23727c7d84295a6363a48b5e5d65e8833c414256cca53370b93e96504f",
+          "recordCount" : 702,
+          "status" : "VALID",
+          "reason" : null
+        },
+        {
+          "type" : "TENDER",
+          "name" : "TENDER_0006_20261216.json",
+          "sha256" : "c7700975a72943eaca12f9cfaf3eebe7cf4285eb550e0366c01bb5b0bafbaf6f",
+          "recordCount" : 9,
+          "status" : "VALID",
+          "reason" : null
+        }
+      ]
+    }
+  ],
+  "unknownDirectories" : [ ]
+}

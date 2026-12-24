@@ -13,4 +13,3 @@
 /sample-data/** -text
 /docs/example-output/** -text
 **/src/test/resources/fixtures/** -text
-**/src/test/resources/golden/** -text

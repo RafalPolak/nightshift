@@ -5,14 +5,24 @@ import dev.nightshift.framework.observability.LogContextJobListener;
 import dev.nightshift.framework.observability.RejectTally;
 import dev.nightshift.framework.params.BusinessDateParametersValidator;
 import dev.nightshift.framework.params.RunContext;
+import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
+import org.springframework.batch.core.job.Job;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.builder.FlowBuilder;
 import org.springframework.batch.core.job.builder.JobBuilder;
+import org.springframework.batch.core.job.flow.Flow;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.core.step.builder.StepBuilder;
 import org.springframework.batch.infrastructure.item.ItemStream;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -52,6 +62,73 @@ public final class JobConventions {
     }
 
     /**
+     * Creates a step that runs another job with the parameters of this one. If it fails, a restart of this job restarts
+     * the other one as well.
+     *
+     * <p>A child that has completed since this job was first started counts as done; somebody may have repaired it by
+     * hand. One that had completed before is refused, because its results may be outdated.
+     *
+     * @param operator must run jobs on the calling thread, otherwise the step would end before the child does
+     */
+    public Step childJob(String jobName, Job child, JobOperator operator) {
+        return step(jobName, child.getName(), (execution, run) -> {
+            JobExecution parent = execution.getJobExecution();
+            JobExecution last =
+                    platform.jobRepository().getLastJobExecution(child.getName(), parent.getJobParameters());
+            if (last != null && last.getStatus() == BatchStatus.COMPLETED) {
+                if (last.getCreateTime().isBefore(firstStart(parent))) {
+                    throw new IllegalStateException(child.getName() + " had already completed for " + run.businessDate()
+                            + " before " + jobName + " was started. Start " + jobName
+                            + " with a new 'rerun' number to run everything again.");
+                }
+                return ended(execution.getStepName(), last.getExitStatus());
+            }
+            return new StepBuilder(execution.getStepName(), platform.jobRepository())
+                    .job(child)
+                    .operator(operator)
+                    .parametersExtractor((job, stepExecution) ->
+                            stepExecution.getJobExecution().getJobParameters())
+                    .observationRegistry(platform.observations())
+                    .build();
+        });
+    }
+
+    private LocalDateTime firstStart(JobExecution execution) {
+        return platform.jobRepository().getJobExecutions(execution.getJobInstance()).stream()
+                .map(JobExecution::getCreateTime)
+                .min(Comparator.naturalOrder())
+                .orElseGet(execution::getCreateTime);
+    }
+
+    /**
+     * Creates a step that runs other steps at the same time and fails when one of them fails. The others are allowed to
+     * finish; on a restart, only those that have failed run again.
+     */
+    public Step parallel(String jobName, String stepName, TaskExecutor executor, Step... steps) {
+        Flow[] branches = Stream.of(steps).map(JobConventions::branch).toArray(Flow[]::new);
+        String name = jobName + "." + StepBlueprint.requireValidName(stepName);
+        return new StepBuilder(name, platform.jobRepository())
+                .flow(new FlowBuilder<Flow>(name).split(executor).add(branches).build())
+                .observationRegistry(platform.observations())
+                .build();
+    }
+
+    /** By default a flow takes every outcome but exactly {@code COMPLETED} for a failure. */
+    private static Flow branch(Step step) {
+        return new FlowBuilder<Flow>(step.getName())
+                .start(step)
+                .on(ANY_COMPLETED)
+                .end()
+                .from(step)
+                .on(ExitStatus.NOOP.getExitCode())
+                .end()
+                .from(step)
+                .on("*")
+                .fail()
+                .build();
+    }
+
+    /**
      * Runs an action in a transaction when a step starts from the beginning, but not when it continues after a failure.
      * To be registered as a stream of a chunk-oriented step, for example to remove what an earlier run has written.
      */
@@ -84,10 +161,15 @@ public final class JobConventions {
     }
 
     Step noop(String name) {
+        return ended(name, ExitStatus.NOOP);
+    }
+
+    /** A step that does nothing but end with the given status. */
+    private Step ended(String name, ExitStatus exitStatus) {
         return new StepBuilder(name, platform.jobRepository())
                 .tasklet(
                         (contribution, chunkContext) -> {
-                            contribution.setExitStatus(ExitStatus.NOOP);
+                            contribution.setExitStatus(exitStatus);
                             return RepeatStatus.FINISHED;
                         },
                         platform.transactionManager())

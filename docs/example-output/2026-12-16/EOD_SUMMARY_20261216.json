@@ -1,0 +1,99 @@
+{
+  "businessDate" : "2026-12-16",
+  "result" : "CLOSED",
+  "totals" : {
+    "grossAmount" : 91398.62,
+    "taxAmount" : 10680.88,
+    "transactions" : 1041,
+    "shrinkageValue" : 0.00,
+    "incompleteDeliveries" : 0,
+    "rejects" : 0,
+    "discrepancies" : 0
+  },
+  "stores" : [
+    {
+      "storeId" : "0001",
+      "name" : "Riverside",
+      "delivery" : "VALIDATED",
+      "deliveryNote" : null,
+      "grossAmount" : 14795.49,
+      "taxAmount" : 1752.16,
+      "transactions" : 172,
+      "averageBasket" : 86.71,
+      "returnRate" : 0.0079,
+      "shrinkageValue" : 0.00,
+      "rejects" : 0,
+      "discrepancies" : 0
+    },
+    {
+      "storeId" : "0002",
+      "name" : "Old Town",
+      "delivery" : "VALIDATED",
+      "deliveryNote" : null,
+      "grossAmount" : 15029.39,
+      "taxAmount" : 1742.04,
+      "transactions" : 164,
+      "averageBasket" : 92.35,
+      "returnRate" : 0.0077,
+      "shrinkageValue" : 0.00,
+      "rejects" : 0,
+      "discrepancies" : 0
+    },
+    {
+      "storeId" : "0003",
+      "name" : "Harbour",
+      "delivery" : "VALIDATED",
+      "deliveryNote" : null,
+      "grossAmount" : 15422.87,
+      "taxAmount" : 1817.18,
+      "transactions" : 180,
+      "averageBasket" : 87.23,
+      "returnRate" : 0.0177,
+      "shrinkageValue" : 0.00,
+      "rejects" : 0,
+      "discrepancies" : 0
+    },
+    {
+      "storeId" : "0004",
+      "name" : "Airport",
+      "delivery" : "VALIDATED",
+      "deliveryNote" : null,
+      "grossAmount" : 15212.99,
+      "taxAmount" : 1725.00,
+      "transactions" : 183,
+      "averageBasket" : 84.69,
+      "returnRate" : 0.0184,
+      "shrinkageValue" : 0.00,
+      "rejects" : 0,
+      "discrepancies" : 0
+    },
+    {
+      "storeId" : "0005",
+      "name" : "Northgate",
+      "delivery" : "VALIDATED",
+      "deliveryNote" : null,
+      "grossAmount" : 14791.16,
+      "taxAmount" : 1764.92,
+      "transactions" : 169,
+      "averageBasket" : 88.85,
+      "returnRate" : 0.0149,
+      "shrinkageValue" : 0.00,
+      "rejects" : 0,
+      "discrepancies" : 0
+    },
+    {
+      "storeId" : "0006",
+      "name" : "Lakeside",
+      "delivery" : "VALIDATED",
+      "deliveryNote" : null,
+      "grossAmount" : 16146.72,
+      "taxAmount" : 1879.58,
+      "transactions" : 173,
+      "averageBasket" : 94.53,
+      "returnRate" : 0.0126,
+      "shrinkageValue" : 0.00,
+      "rejects" : 0,
+      "discrepancies" : 0
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package dev.nightshift.app.config;
 
+import dev.nightshift.app.files.ArchiveLayout;
 import dev.nightshift.app.files.InboxLayout;
 import dev.nightshift.app.files.OutboxLayout;
 import dev.nightshift.app.files.Quarantine;
@@ -18,6 +19,11 @@ class FilesConfiguration {
     @Bean
     OutboxLayout outboxLayout(NightshiftProperties properties) {
         return new OutboxLayout(properties.dataDirectory().resolve("outbox"));
+    }
+
+    @Bean
+    ArchiveLayout archiveLayout(NightshiftProperties properties) {
+        return new ArchiveLayout(properties.dataDirectory().resolve("archive"));
     }
 
     @Bean

@@ -2,7 +2,9 @@ package dev.nightshift.app.domain;
 
 import dev.nightshift.framework.params.BusinessDate;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -24,6 +26,27 @@ public class BusinessDayRepository {
                 .param("date", date.value())
                 .query(BusinessDayStatus.class)
                 .optional();
+    }
+
+    /** Days before the given one that were started but not closed. */
+    public List<BusinessDate> findUnclosedBefore(BusinessDate date) {
+        return find("business_date < :date AND closed_at IS NULL", date);
+    }
+
+    /** Days after the given one that are closed. Their figures build on the days before. */
+    public List<BusinessDate> findClosedAfter(BusinessDate date) {
+        return find("business_date > :date AND closed_at IS NOT NULL", date);
+    }
+
+    private List<BusinessDate> find(String condition, BusinessDate date) {
+        return jdbc
+                .sql("SELECT business_date FROM ops.business_day WHERE " + condition + " ORDER BY business_date")
+                .param("date", date.value())
+                .query(LocalDate.class)
+                .list()
+                .stream()
+                .map(BusinessDate::new)
+                .toList();
     }
 
     /** Makes sure that a day exists, without touching the status of an existing one. */

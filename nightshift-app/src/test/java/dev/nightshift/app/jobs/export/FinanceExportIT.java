@@ -2,7 +2,7 @@ package dev.nightshift.app.jobs.export;
 
 import static dev.nightshift.app.Scenario.DAY_1;
 import static dev.nightshift.app.Scenario.DAY_2;
-import static dev.nightshift.app.Scenario.golden;
+import static dev.nightshift.app.Scenario.expected;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.nightshift.app.IntegrationTest;
@@ -34,7 +34,7 @@ class FinanceExportIT {
         scenario.runAll(DAY_1, JOB).runAll(DAY_2, JOB);
 
         Path journal = scenario.outbox("2026-12-17/GL_JOURNAL_20261217.dat");
-        assertThat(journal).hasSameTextualContentAs(golden("GL_JOURNAL_20261217.dat"));
+        assertThat(journal).hasSameTextualContentAs(expected("2026-12-17/GL_JOURNAL_20261217.dat"));
         assertThat(Files.readString(scenario.outbox("2026-12-17/GL_JOURNAL_20261217.dat.sha256")))
                 .isEqualTo(Checksums.sha256(journal) + "  GL_JOURNAL_20261217.dat\n");
         assertThat(Files.readAllLines(scenario.outbox("2026-12-16/GL_JOURNAL_20261216.dat"))

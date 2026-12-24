@@ -18,7 +18,7 @@ run a job again without creating duplicates or losing rows. There are two differ
 2. A **restart** uses the same parameters. Completed steps are skipped, and a failed step continues after its last
    committed chunk.
 3. A **rerun** adds the identifying parameter `rerun`, which creates a new job instance. `endOfDayCloseJob` passes the
-   parameter on to its child jobs.
+   parameter on to its child jobs, and brings archived input files back before it starts them.
 4. Each kind of table has one way of staying correct on a rerun:
 
    | Data | Method |

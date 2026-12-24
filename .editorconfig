@@ -19,7 +19,7 @@ trim_trailing_whitespace = false
 end_of_line = crlf
 
 # Byte-exact files, see .gitattributes
-[{sample-data/**,docs/example-output/**,**/src/test/resources/fixtures/**,**/src/test/resources/golden/**}]
+[{sample-data/**,docs/example-output/**,**/src/test/resources/fixtures/**}]
 charset = unset
 end_of_line = unset
 insert_final_newline = unset

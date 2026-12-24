@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,6 +82,39 @@ class ArchiveTaskTest {
 
         assertThat(task.run(otherDay)).isZero();
         assertThat(root.resolve("archive")).doesNotExist();
+    }
+
+    @Test
+    void restoresWhatWasArchivedButKeepsNewerFiles() throws IOException {
+        RestoreTask restore = new RestoreTask(context -> archive, context -> inbox);
+        assertThat(restore.run(CONTEXT)).isZero();
+        task.run(CONTEXT);
+        Files.createDirectories(inbox);
+        Files.writeString(inbox.resolve("top.csv"), "second");
+        Files.writeString(inbox.resolve("late.csv"), "late");
+        task.run(CONTEXT);
+        Files.createDirectories(inbox);
+        Files.writeString(inbox.resolve("late.csv"), "corrected");
+
+        assertThat(restore.run(CONTEXT)).isEqualTo(2);
+
+        assertThat(inbox.resolve("late.csv")).hasContent("corrected");
+        assertThat(inbox.resolve("top.csv")).hasContent("second");
+        assertThat(inbox.resolve("shop/zażółć.csv")).hasContent("nested");
+        assertThat(archive).exists();
+    }
+
+    @Test
+    void refusesArchivesThatWouldWriteElsewhere() throws IOException {
+        Files.createDirectories(archive.getParent());
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(archive))) {
+            zip.putNextEntry(new ZipEntry("../../outside.txt"));
+            zip.closeEntry();
+        }
+
+        assertThatThrownBy(() -> new RestoreTask(context -> archive, context -> inbox).run(CONTEXT))
+                .hasMessageContaining("outside of its directory");
+        assertThat(root.resolve("outside.txt")).doesNotExist();
     }
 
     private static Map<String, String> contentOf(Path zipFile) throws IOException {

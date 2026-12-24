@@ -8,10 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Stream;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.launch.JobOperator;
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.util.FileSystemUtils;
 
@@ -35,12 +37,15 @@ public class Scenario {
     public final InboxLayout inbox;
     private final Map<String, Job> jobs;
     private final JobOperator operator;
+    private final CacheManager caches;
 
-    public Scenario(JdbcTemplate sql, InboxLayout inbox, Map<String, Job> jobs, JobOperator operator) {
+    public Scenario(
+            JdbcTemplate sql, InboxLayout inbox, Map<String, Job> jobs, JobOperator operator, CacheManager caches) {
         this.sql = sql;
         this.inbox = inbox;
         this.jobs = jobs;
         this.operator = operator;
+        this.caches = caches;
     }
 
     /** Removes all files and all rows except those that come with the schema. */
@@ -51,6 +56,8 @@ public class Scenario {
                         + " WHERE table_schema IN ('batch', 'ops', 'staging', 'central') AND table_type = 'BASE TABLE' AND table_name NOT IN ('tax_code', 'ledger_account')",
                 String.class);
         sql.execute("TRUNCATE " + String.join(", ", tables));
+        caches.getCacheNames()
+                .forEach(name -> Objects.requireNonNull(caches.getCache(name)).clear());
         return this;
     }
 
@@ -91,8 +98,9 @@ public class Scenario {
         return data.resolve("outbox").resolve(file);
     }
 
-    public static Path golden(String file) {
-        return Path.of("src/test/resources/golden", file);
+    /** The expected output, for example {@code 2026-12-17/INTAKE_20261217.json}. It is part of the documentation. */
+    public static Path expected(String file) {
+        return Path.of("..", "docs", "example-output").resolve(file);
     }
 
     public List<String> query(String query, Object... arguments) {

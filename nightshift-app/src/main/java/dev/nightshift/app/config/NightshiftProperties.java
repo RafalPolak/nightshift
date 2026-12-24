@@ -24,7 +24,17 @@ public record NightshiftProperties(
         @NotNull Path dataDirectory,
         @Valid @DefaultValue Batch batch,
         @Valid @DefaultValue Intake intake,
-        @Valid @DefaultValue Reconciliation reconciliation) {
+        @Valid @DefaultValue Reconciliation reconciliation,
+        @Valid @DefaultValue Housekeeping housekeeping) {
+
+    /**
+     * @param stagingRetentionDays how many business days back imported records are kept
+     * @param metadataRetentionDays how long Spring Batch remembers its job executions. A date whose executions are
+     *     forgotten could be processed a second time without the {@code rerun} parameter.
+     */
+    public record Housekeeping(
+            @Min(1) @DefaultValue("30") int stagingRetentionDays,
+            @Min(1) @DefaultValue("400") int metadataRetentionDays) {}
 
     /**
      * @param cashTolerance how far the cash of a register may be off in EUR

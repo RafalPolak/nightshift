@@ -5,7 +5,7 @@ import static dev.nightshift.app.Scenario.DAY_2;
 import static dev.nightshift.app.Scenario.IMPORTS;
 import static dev.nightshift.app.Scenario.INTAKE;
 import static dev.nightshift.app.Scenario.exitCode;
-import static dev.nightshift.app.Scenario.golden;
+import static dev.nightshift.app.Scenario.expected;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.nightshift.app.IntegrationTest;
@@ -57,9 +57,9 @@ class ReconciliationJobsIT {
                 .isEqualTo("COMPLETED_WITH_DISCREPANCIES");
 
         assertThat(scenario.outbox("2026-12-17/RECON_SALES_20261217.csv"))
-                .hasSameTextualContentAs(golden("RECON_SALES_20261217.csv"));
+                .hasSameTextualContentAs(expected("2026-12-17/RECON_SALES_20261217.csv"));
         assertThat(scenario.outbox("2026-12-17/RECON_INVENTORY_20261217.csv"))
-                .hasSameTextualContentAs(golden("RECON_INVENTORY_20261217.csv"));
+                .hasSameTextualContentAs(expected("2026-12-17/RECON_INVENTORY_20261217.csv"));
     }
 
     @Test

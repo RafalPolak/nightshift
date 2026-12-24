@@ -3,9 +3,9 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phases 0 to 4 of 8 are done: the build with its quality gates, the generic framework, the base of the
-> application, and nine of the ten jobs. They run in the tests; starting them from outside comes with phase 6. The
-> [implementation plan](docs/PLAN.md) describes all ten jobs and the order in which they arrive.
+> **Status:** phases 0 to 5 of 8 are done: the build with its quality gates, the generic framework, and all ten jobs. They
+> run in the tests; starting them from outside comes with phase 6. The [implementation plan](docs/PLAN.md) describes the
+> jobs and the remaining phases.
 
 ## Requirements
 
@@ -69,7 +69,7 @@ piece of work.
 [`sample-data`](sample-data) holds the files of six stores for two business days, including planted defects, and explains
 how to generate more.
 
-## Jobs so far
+## Jobs
 
 | # | Job | What it does |
 |---|---|---|
@@ -82,8 +82,9 @@ how to generate more.
 | 7 | `inventoryReconciliationJob` | Compares expected with counted stock |
 | 8 | `centralConsolidationJob` | Posts the reconciled day to the central tables |
 | 9 | `financeExportJob` | Writes the balanced journal for the general ledger |
+| 10 | `endOfDayCloseJob` | Runs all of them in order, publishes the day summary, archives the files and closes the day |
 
-Seven of them are declared with generic steps in four files:
+Seven of the ten are declared with generic steps in four files:
 
 - imports: [`MasterDataJobs`](nightshift-app/src/main/java/dev/nightshift/app/jobs/imports/MasterDataJobs.java) and
   [`StoreFileImportJobs`](nightshift-app/src/main/java/dev/nightshift/app/jobs/imports/StoreFileImportJobs.java)
@@ -91,8 +92,9 @@ Seven of them are declared with generic steps in four files:
   [`ReconciliationJobs`](nightshift-app/src/main/java/dev/nightshift/app/jobs/recon/ReconciliationJobs.java)
 - export: [`ExportJobs`](nightshift-app/src/main/java/dev/nightshift/app/jobs/export/ExportJobs.java)
 
-What they produce for the second sample day is kept in
-[`src/test/resources/golden`](nightshift-app/src/test/resources/golden).
+[`docs/example-output`](docs/example-output) shows what the end-of-day job produces for the two sample days, for example
+the [summary of the second day](docs/example-output/2026-12-17/EOD_SUMMARY_20261217.md). The tests compare every run with
+these files, so they always match the code.
 
 ## Documentation
 

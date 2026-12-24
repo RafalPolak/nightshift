@@ -78,7 +78,7 @@ class IntakeIT {
         assertThat(scenario.inbox.storeFile(FileType.INVENTORY, "0006", DAY_2, "csv"))
                 .exists();
         assertThat(scenario.data.resolve("outbox/2026-12-17/INTAKE_20261217.json"))
-                .hasSameTextualContentAs(Path.of("src/test/resources/golden/INTAKE_20261217.json"));
+                .hasSameTextualContentAs(Scenario.expected("2026-12-17/INTAKE_20261217.json"));
     }
 
     @Test

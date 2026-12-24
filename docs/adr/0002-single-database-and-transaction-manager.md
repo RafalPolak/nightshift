@@ -26,6 +26,10 @@ that was already written or skips one that was not.
   name and renamed when the step succeeds.
 - PostgreSQL refuses all further statements in a transaction after an error, and Spring Batch repeats a failed write in
   the same transaction. Each write therefore runs behind a savepoint; without it a retry could never succeed.
+- Spring Batch creates job and step executions in serializable transactions. PostgreSQL refuses some of them when several
+  jobs start at the same moment, even if they are unrelated. `RetryingJobRepository` repeats these calls, which is safe
+  because each one is a transaction of its own. Lowering the isolation level instead would give up the protection
+  against starting the same job twice.
 - Rejected records are saved together with the checkpoint. Saved any earlier, they would disappear when the chunk is
   rolled back.
 - A Spring Batch upgrade that changes the metadata tables needs a Flyway migration.

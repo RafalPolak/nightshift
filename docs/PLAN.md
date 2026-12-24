@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 to 4 done** · last updated 2026-12-24
+> Status: **approved, phases 0 to 5 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -148,11 +148,11 @@ reverse. The framework module contains no retail concepts.
 
 | Package | Contents |
 |---|---|
-| `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R,D>`, `ExportStep<T>`, `TaskStep`), `RecordMapper<I,O>`, `BlueprintJobFactory`, `JobConventions` (for hand-written jobs), `BatchPlatform`, `BatchSettings` |
+| `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R,D>`, `ExportStep<T>`, `TaskStep`), `RecordMapper<I,O>`, `BlueprintJobFactory`, `JobConventions` (for hand-written jobs: child jobs, parallel steps, repeatable steps), `BatchPlatform`, `BatchSettings` |
 | `io` | `FileFormat` (CSV, fixed-width, JSON, XML), `RecordLayout<T>` (files and tables derived from a record class, `@Width` for fixed-width), `TableWrite<T>` (INSERT or UPSERT, and what a rerun replaces), `Query<T>`, `LineFormat<T>`, `AtomicFileItemWriter<T>`, `ControlTotals<T>`, `FileSource`, `Checksums` |
 | `recon` | `MergeJoinItemReader<K,L,R>`, `KeyedPair<K,L,R>`, `Reconciler<K,L,R,D>`, `Tolerance` (exact, absolute, percent) |
-| `fault` | `RejectedRecordException`, `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>` |
-| `task` | `Task`, `SqlTask`, `ArchiveTask` (zip) |
+| `fault` | `RejectedRecordException`, `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>`, `RetryingJobRepository` (jobs that start at the same moment) |
+| `task` | `Task`, `SqlTask`, `ArchiveTask` and `RestoreTask` (zip) |
 | `params` | `BusinessDate`, `RunParameters`, `BusinessDateParametersValidator`, `RunContext` |
 | `observability` | `LogContext`, `JobOutcomeListener` (summary line, exit status, metrics), `StepOutcomeListener`, `RejectTally`, `ExitStatuses` |
 
@@ -241,7 +241,7 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 | 7 | `inventoryReconciliationJob` | generic recon | expected stock vs counted per (store, sku) → discrepancies, `RECON_INVENTORY_{d}.csv` | **the same generic class with other type arguments**, shrinkage valued at cost |
 | 8 | `centralConsolidationJob` | bespoke | staging → `central.daily_sales_fact`, `stock_position`, `store_day_summary` | guard step, idempotent partition replacement, `JdbcPagingItemReader`, tasklet and chunk steps together |
 | 9 | `financeExportJob` | generic export | central facts → `GL_JOURNAL_{d}.dat` (fixed-width) + `.sha256` | header and trailer lines, control totals, balance check that fails fast, atomic publish |
-| 10 | `endOfDayCloseJob` | bespoke orchestrator | runs jobs 1–9, then summary, housekeeping and day close | `JobStep` (job of jobs), parallel split flows, decider, restart that skips completed children, scheduler and REST trigger |
+| 10 | `endOfDayCloseJob` | bespoke orchestrator | runs jobs 1–9, then summary, housekeeping and day close | `JobStep` (job of jobs), parallel split flows, restart that skips completed children, archive and restore |
 
 ### Job details
 
@@ -293,25 +293,25 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 
 ```
 endOfDayCloseJob(businessDate = D)
-  openBusinessDay
-  └─▶ [1] masterDataSyncJob
-      └─▶ [2] storeFileIntakeJob
-          └─▶ ◇ completeness ── INSUFFICIENT ──▶ FAILED (alert, restartable)
-              │ COMPLETE | PARTIAL
-              ├─▶ split ┬ [3] salesImportJob       (partitioned per store)
-              │         ├ [4] inventoryImportJob   (partitioned per store)
-              │         └ [5] tenderImportJob      (partitioned per store)
-              ├─▶ split ┬ [6] salesReconciliationJob
-              │         └ [7] inventoryReconciliationJob
-              ├─▶ [8] centralConsolidationJob
-              ├─▶ [9] financeExportJob
-              ├─▶ eodSummaryReport   (ExportStep → EOD_SUMMARY_{d}.json + .md)
-              ├─▶ housekeeping       (archive inbox to zip, purge staging and batch metadata past retention)
-              └─▶ closeBusinessDay   (CLOSED | CLOSED_WITH_EXCEPTIONS) → NotificationPort (log adapter)
+  openDay                  warns about days out of order
+  restoreInbox             for reruns: brings back archived files, newer ones in the inbox win
+  [1] masterDataSyncJob
+  [2] storeFileIntakeJob   fails when too few files are usable; restart when more have arrived
+  imports                  side by side: [3] sales, [4] inventory, [5] tender (each partitioned per store)
+  reconciliations          side by side: [6] sales, [7] inventory
+  [8] centralConsolidationJob
+  [9] financeExportJob
+  publishRejects           REJECTS_{d}.csv
+  publishSummary           EOD_SUMMARY_{d}.json and .md
+  archiveInbox             archive/{date}.zip, never overwritten
+  cleanUp                  staging after 30 business days, batch metadata after 400 days (configurable)
+  closeDay                 CLOSED | CLOSED_WITH_EXCEPTIONS, then DayNotifier (log entry by default)
 ```
 
-- On restart after a failure, completed child jobs are skipped and the pipeline continues from the failed step.
-- Transitions must accept every successful outcome (`COMPLETED*`, `NOOP`). The builder's `next` continues only on exactly `COMPLETED`, so a day with rejected records would otherwise fail.
+- Between the jobs, the business day moves on to its next status (`INTAKE_DONE`, `IMPORTED`, …), so an interrupted day shows how far it has come.
+- On a restart, completed jobs are skipped and the pipeline continues with the one that failed. A job that was repaired by hand in the meantime counts as done; one that had already run before the day was started is refused, because its results may be outdated.
+- A day is closed with exceptions when a file is missing or unusable, a record was rejected or a discrepancy was found.
+- **Late files after closing:** put them into the inbox together with a new manifest and start the job with the next `rerun` number. The archived files are added automatically.
 
 **Extensibility check:** `docs/jobs.md` will include a short "adding a new job" walkthrough (for example,
 replenishment proposals) to show that a new import, reconciliation or export job is one bean method.
@@ -401,7 +401,6 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 |---|---|---|
 | Unit | JUnit 6, AssertJ, Mockito, `@TempDir` | Every framework class: reader and writer factories, `RecordLayout`, SQL generation, merge-join (all key orderings, empty sides, unsorted input raises an error), reconcilers and tolerance boundaries, skip classification, partitioner, tasklets, validators, MDC decorator; domain mappers |
 | Job integration | `@SpringBatchTest` + `@SpringBootTest` + Testcontainers PostgreSQL (`@ServiceConnection`, one shared container) | Per job: happy path; defective input (skip counts, reject rows); empty input (`NOOP`); idempotent rerun (no duplicates); **restart after an injected failure resumes at the checkpoint**; output files compared with golden files |
-| Step level | `JobOperatorTestUtils.startStep` | Each decider branch, guard steps |
 | End to end | Full `endOfDayCloseJob` over the committed sample data for both days | Final DB state and outbox golden files |
 | Web | MockMvc / `RestTestClient` slices | Ops API, including `ProblemDetail` errors |
 | Architecture | ArchUnit | Module dependency rule, no field injection, no retail types in the framework, no `System.out`, jobs only through the factory or a `*JobConfig` class |
@@ -453,7 +452,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | 2. App foundation ✅ | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested; an independent audit of the sample data finds exactly the planted defects |
 | 3. Ingestion ✅ | Jobs 1–5 + integration tests | All scenarios pass per job |
 | 4. Reconcile, consolidate, export ✅ | Jobs 6–9 + golden files | All scenarios pass per job; results match a second calculation from the raw files |
-| 5. Orchestration | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | Golden files match |
+| 5. Orchestration ✅ | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | All outputs of both days match `docs/example-output`, which was checked against a second calculation |
 | 6. Ops surface | REST API, OpenAPI, scheduler, CLI mode + tests | Web slice tests pass |
 | 7. Observability and Docker | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | `docker compose up` + `run-eod` produce the outbox |
 | 8. Docs and hardening | `architecture.md`, `jobs.md`, `runbook.md`, example outputs, final coverage report | All gates pass; docs complete |

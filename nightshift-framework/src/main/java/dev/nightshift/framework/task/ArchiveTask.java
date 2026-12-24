@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
@@ -62,12 +63,21 @@ public final class ArchiveTask implements Task {
     }
 
     private static Path unusedName(Path wanted) {
-        String name = wanted.getFileName().toString().replaceFirst("\\.zip$", "");
-        Path candidate = wanted;
-        for (int number = 2; Files.exists(candidate); number++) {
-            candidate = wanted.resolveSibling(name + "-" + number + ".zip");
+        return numbered(wanted, existingArchives(wanted).size() + 1);
+    }
+
+    /** The archives written under this name so far, oldest first: {@code day.zip}, {@code day-2.zip} and so on. */
+    static List<Path> existingArchives(Path first) {
+        List<Path> archives = new ArrayList<>();
+        for (Path next = first; Files.exists(next); next = numbered(first, archives.size() + 1)) {
+            archives.add(next);
         }
-        return candidate;
+        return archives;
+    }
+
+    private static Path numbered(Path first, int number) {
+        String name = first.getFileName().toString().replaceFirst("\\.zip$", "");
+        return number == 1 ? first : first.resolveSibling(name + "-" + number + ".zip");
     }
 
     private static void zip(Path directory, List<Path> files, Path target) throws IOException {

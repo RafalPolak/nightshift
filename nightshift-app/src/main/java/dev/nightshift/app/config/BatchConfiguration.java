@@ -5,6 +5,7 @@ import dev.nightshift.framework.blueprint.BatchPlatform;
 import dev.nightshift.framework.blueprint.BlueprintJobFactory;
 import dev.nightshift.framework.blueprint.JobConventions;
 import dev.nightshift.framework.fault.JdbcRejectSink;
+import dev.nightshift.framework.fault.RetryingJobRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.validation.Validation;
@@ -12,11 +13,17 @@ import jakarta.validation.Validator;
 import java.time.Clock;
 import java.util.Locale;
 import org.hibernate.validator.HibernateValidator;
+import org.springframework.batch.core.configuration.support.MapJobRegistry;
+import org.springframework.batch.core.launch.support.JobOperatorFactoryBean;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -36,6 +43,11 @@ class BatchConfiguration {
     @Bean
     Clock clock() {
         return Clock.systemUTC();
+    }
+
+    @Bean
+    CacheManager cacheManager() {
+        return new ConcurrentMapCacheManager();
     }
 
     /** Not a default candidate, so that nothing but partitions ends up on these threads. */
@@ -80,6 +92,32 @@ class BatchConfiguration {
                 meters,
                 observations,
                 properties.batch().toSettings()));
+    }
+
+    /** The end-of-day job starts several jobs at the same moment. */
+    @Bean
+    static BeanPostProcessor concurrentJobStarts() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String beanName) {
+                return bean instanceof JobRepository repository ? RetryingJobRepository.around(repository) : bean;
+            }
+        };
+    }
+
+    /** Runs the jobs inside the end-of-day job. It must wait for them, however the end-of-day job itself is started. */
+    @Bean(defaultCandidate = false)
+    JobOperatorFactoryBean childJobOperator(
+            JobRepository jobRepository,
+            PlatformTransactionManager transactionManager,
+            ObservationRegistry observations) {
+        JobOperatorFactoryBean operator = new JobOperatorFactoryBean();
+        operator.setJobRepository(jobRepository);
+        operator.setJobRegistry(new MapJobRegistry());
+        operator.setTransactionManager(transactionManager);
+        operator.setTaskExecutor(new SyncTaskExecutor());
+        operator.setObservationRegistry(observations);
+        return operator;
     }
 
     @Bean
