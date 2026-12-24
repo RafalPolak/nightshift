@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(
         useMainMethod = UseMainMethod.ALWAYS,
-        properties = "nightshift.data-directory=" + Scenario.DATA_DIRECTORY)
+        properties = {"nightshift.data-directory=" + Scenario.DATA_DIRECTORY, "nightshift.metrics.refresh=1h"})
 @AutoConfigureMockMvc
 @Import({PostgresContainer.class, ScenarioConfiguration.class})
 public @interface IntegrationTest {}

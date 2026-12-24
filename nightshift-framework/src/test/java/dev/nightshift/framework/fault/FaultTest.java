@@ -103,6 +103,21 @@ class FaultTest {
     }
 
     @Test
+    void messagesDoNotDependOnTheLanguageOfTheServer() {
+        for (String label : List.of("Detail", "Szczegóły")) {
+            Exception cause = new IOException("ERROR: duplicate key value violates unique constraint \"pk\"\n  " + label
+                    + ": Key (id)=(1) already exists.\n  Where: somewhere");
+            collector.onSkipInWrite(new Sourced<>(raw(1, "a"), "v"), new DuplicateKeyException("outer", cause));
+        }
+        collector.update(new ExecutionContext());
+
+        assertThat(sink.saved)
+                .extracting(RejectedRecord::message)
+                .containsOnly(
+                        "ERROR: duplicate key value violates unique constraint \"pk\"; Key (id)=(1) already exists.");
+    }
+
+    @Test
     void savepointWriterPassesExceptionsOnUnchanged() throws Exception {
         List<String> written = new ArrayList<>();
         ResourcelessTransactionManager transactions = new ResourcelessTransactionManager();

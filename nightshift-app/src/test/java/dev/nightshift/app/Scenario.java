@@ -51,6 +51,7 @@ public class Scenario {
     /** Removes all files and all rows except those that come with the schema. */
     public Scenario reset() throws IOException {
         FileSystemUtils.deleteRecursively(data);
+        Files.createDirectories(data);
         List<String> tables = sql.queryForList(
                 "SELECT table_schema || '.' || table_name FROM information_schema.tables"
                         + " WHERE table_schema IN ('batch', 'ops', 'staging', 'central') AND table_type = 'BASE TABLE' AND table_name NOT IN ('tax_code', 'ledger_account')",

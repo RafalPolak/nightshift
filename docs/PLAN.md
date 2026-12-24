@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 to 6 done** · last updated 2026-12-24
+> Status: **approved, phases 0 to 7 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -115,7 +115,7 @@ nightshift/
 ├── sample-data/               committed inbox for 2 business days, including planted defects
 ├── docker/                    Dockerfile, prometheus.yml, Grafana provisioning and dashboard
 ├── compose.yaml               postgres, seed, nightshift; profiles: observability, tools
-├── scripts/                   run-eod, smoke-test, generate-data (.ps1 and .sh)
+├── scripts/                   run-eod, smoke-test (.ps1 and .sh)
 └── docs/                      PLAN.md, architecture.md, jobs.md, runbook.md, adr/, example-output/
 ```
 
@@ -337,7 +337,7 @@ replenishment proposals) to show that a new import, reconciliation or export job
 | Shrinkage on 3 SKUs | 0003 | `SHRINKAGE` with value at cost |
 
 **Generator:** `SampleDataGenerator` (deterministic seed; options `--stores --days --lines-per-store
---defects`), run with `scripts/generate-data` or `docker compose run --rm nightshift generate …`. The
+--defects`), run with `docker compose run --rm nightshift generate --out=/data/inbox …` or directly with Java. The
 committed sample data is the generator's own output, so it can be reproduced.
 
 **Outputs per business date**
@@ -361,10 +361,10 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 
 ## 7. Logging and observability
 
-- **Logging:** SLF4J + Logback through Boot structured logging.
-  - Profile `local`: readable pattern with MDC fields, plus a rolling file in `logs/`.
-  - Profile `docker`: ECS JSON on stdout.
-- **MDC keys:** `job`, `jobExecutionId`, `step`, `businessDate`, `storeId`, `partition`. A `TaskDecorator` carries them onto partition and split threads.
+- **Logging:** SLF4J + Logback on the console; whoever runs the process decides where it goes.
+  - By default readable lines, marked with execution, business date and step.
+  - Profile `docker`: one JSON object per line in ECS format.
+- **Context fields:** `job`, `jobExecutionId`, `step`, `businessDate`, and `storeId` in partitions. Every step sets them itself, so they are right on pooled threads as well.
 - **Level policy:**
   - INFO: lifecycle events, plus one summary line per step and per job.
   - WARN: per-store anomalies (late, quarantined, discrepancy above threshold) and skip totals.
@@ -372,7 +372,8 @@ from the end-to-end test's golden files, so they cannot drift from the code.
   - ERROR: failures, with root cause and a restart hint.
 - Example summary line:
   `salesImportJob COMPLETED_WITH_SKIPS [exec=42 date=2026-12-17] 3.2s read=5412 written=5400 skipped=12 {INVALID_PRICE=5, UNKNOWN_SKU=4, NEGATIVE_QTY=3}`
-- **Metrics:** Spring Batch's built-in Micrometer observations (job, step and chunk timers), plus `nightshift.rejects{job,store,reason}`, `nightshift.discrepancies{type,store}` and `nightshift.stores.late`. They are exposed through the Actuator Prometheus endpoint, with a Grafana dashboard provisioned in the `observability` profile.
+- **Metrics** at `/actuator/prometheus`: Spring Batch's timers for jobs and steps, counters for rejects and discrepancies, and the result of the latest business day (`nightshift_day_*`: status, deliveries, rejects, discrepancies, revenue). The latter are read from the database, because counters vanish with the process and miss jobs run from the command line.
+- **Dashboard:** Grafana with a provisioned dashboard, in the Compose profile `observability`.
 - **Actuator:** `health` (DB and free space on `/data`), `info`, `metrics`, `prometheus`. Nothing else is exposed.
 
 ---
@@ -419,29 +420,25 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 
 ## 10. Docker
 
-**Dockerfile** (multi-stage)
-1. Builder stage `eclipse-temurin:25-jdk` runs `./mvnw -pl nightshift-app -am package -DskipTests` with a Maven cache mount.
-2. The layered jar is extracted with `-Djarmode=tools`.
-3. Runtime stage `eclipse-temurin:25-jre`: non-root user, `HEALTHCHECK` on `/actuator/health`, container-aware JVM flags.
+**`docker/Dockerfile`** (two stages)
+1. Maven builds the application, with a cache for the libraries. Spring Boot's tools split it into layers.
+2. `eclipse-temurin:25-jre` runs it as an unprivileged user, with a health check that needs no extra tools.
 
-**compose.yaml services**
+**`compose.yaml`**
 
 | Service | Profile | Purpose |
 |---|---|---|
-| `postgres` (postgres:18) | default | Healthcheck, named volume |
-| `seed` | default | One-shot: copies `sample-data/` into `./runtime/data/inbox` if it is empty |
-| `nightshift` | default | Port 8080. Bind mount `./runtime/data:/data` so outputs show up on the host. `SPRING_PROFILES_ACTIVE=docker` |
-| `prometheus`, `grafana` (:3000) | `observability` | Metrics, with the dashboard provisioned |
-| `adminer` (:8081) | `tools` | Browse the database |
+| `postgres` | default | Database with a named volume |
+| `seed` | default | Copies the sample files into the inbox once, when the data directory is new |
+| `nightshift` | default | The application (port 8085), with a read-only file system and without privileges. `./runtime/data` holds its files |
+| `prometheus` (9095), `grafana` (3005) | `observability` | Metrics and dashboard |
+| `adminer` (8086) | `tools` | A look into the database |
 
-**Quick start (target)**
+All ports are bound to `127.0.0.1` and can be changed in `.env`.
 
-```powershell
-docker compose up -d --build
-./scripts/run-eod.ps1 -BusinessDate 2026-12-16
-./scripts/run-eod.ps1 -BusinessDate 2026-12-17
-# outputs: ./runtime/data/outbox/2026-12-17/
-```
+**Scripts** (each for PowerShell and bash)
+- `run-eod` closes a day and waits for the result.
+- `smoke-test` builds and starts everything from nothing in an environment of its own, closes both sample days, compares all results with `docs/example-output` and cleans up.
 
 ---
 
@@ -458,7 +455,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | 4. Reconcile, consolidate, export ✅ | Jobs 6–9 + golden files | All scenarios pass per job; results match a second calculation from the raw files |
 | 5. Orchestration ✅ | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | All outputs of both days match `docs/example-output`, which was checked against a second calculation |
 | 6. Ops surface ✅ | REST API, OpenAPI, scheduler, CLI mode + tests | API tests pass; the real process was killed during imports and lost nothing |
-| 7. Observability and Docker | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | `docker compose up` + `run-eod` produce the outbox |
+| 7. Observability and Docker ✅ | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | The smoke test passes with PowerShell and bash |
 | 8. Docs and hardening | `architecture.md`, `jobs.md`, `runbook.md`, example outputs, final coverage report | All gates pass; docs complete |
 
 ---
@@ -469,7 +466,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 |---|---|
 | API changes in Spring Batch 6 / Boot 4: packages moved to `org.springframework.batch.infrastructure.*`, `JobOperator` replaced `JobLauncher`, `JobOperatorTestUtils` | Resolved in phase 1: the code follows the 6.1.1 sources. Findings are recorded in ADR-0002 and ADR-0003 |
 | Different JDKs on developer machines | Resolved in phase 0: compiled with `--release 25`; tests and coverage work on JDK 25 and 26; older JDKs are rejected |
-| Antivirus or proxy re-signs HTTPS traffic, so Java rejects Maven Central | README troubleshooting entry (Java uses the Windows certificate store). Image builds and container downloads may need the same root certificate; checked in phase 7 |
+| Antivirus or proxy re-signs HTTPS traffic, so Java rejects Maven Central | README troubleshooting entry (Java uses the Windows certificate store). Containers are not affected (checked in phase 7) |
 | Locale-dependent output (a Polish default locale writes `37,40`) | Files and logs are written with `Locale.ROOT`; tests also run under a non-English locale |
 | Testcontainers 2.x artifact renames | Resolved in phase 1 (`testcontainers-postgresql`) |
 | Covering configuration and glue code | Glue stays thin because jobs are declarations; integration tests load the real context |

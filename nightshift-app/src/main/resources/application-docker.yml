@@ -1,0 +1,9 @@
+# For containers: one JSON object per line, which log collectors understand without further rules. The context of a job,
+# such as businessDate, step and storeId, becomes fields that can be searched.
+logging:
+  structured:
+    format:
+      console: ecs
+    ecs:
+      service:
+        environment: ${NIGHTSHIFT_ENVIRONMENT:demo}

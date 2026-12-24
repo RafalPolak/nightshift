@@ -1,0 +1,129 @@
+# The whole system on one computer. All ports are reachable from this computer only.
+#
+#   docker compose up -d --build                             database, sample data and application
+#   docker compose --profile observability up -d --build     the same with Prometheus and Grafana
+#   docker compose --profile tools up -d                     adds a web interface for the database
+#
+# Ports, passwords and the schedule can be changed in a file named .env, see .env.example.
+name: nightshift
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: nightshift
+      POSTGRES_USER: nightshift
+      POSTGRES_PASSWORD: ${NIGHTSHIFT_DB_PASSWORD:-nightshift}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${NIGHTSHIFT_DB_PORT:-5439}:5432"
+    healthcheck:
+      # Over TCP: while the database is being created, the server listens on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nightshift", "-d", "nightshift"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+      start_interval: 500ms
+    restart: unless-stopped
+
+  # Puts the sample files into the inbox when the data directory is new, and makes it writable for the application.
+  seed:
+    image: postgres:18-alpine # already needed for the database, so nothing else has to be downloaded
+    user: root
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        if [ ! -e /data/.seeded ]; then
+          mkdir -p /data/inbox
+          cp -R /sample/. /data/inbox/
+          touch /data/.seeded
+          echo "Copied the sample files into the inbox"
+        fi
+        chown -R 10001:10001 /data
+    network_mode: none
+    volumes:
+      - ./sample-data/inbox:/sample:ro
+      - ${NIGHTSHIFT_DATA_DIR:-./runtime/data}:/data
+
+  nightshift:
+    image: nightshift:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    environment:
+      NIGHTSHIFT_DB_URL: jdbc:postgresql://postgres:5432/nightshift
+      NIGHTSHIFT_DB_USER: nightshift
+      NIGHTSHIFT_DB_PASSWORD: ${NIGHTSHIFT_DB_PASSWORD:-nightshift}
+      NIGHTSHIFT_END_OF_DAY_CRON: ${NIGHTSHIFT_END_OF_DAY_CRON:--}
+    volumes:
+      - ${NIGHTSHIFT_DATA_DIR:-./runtime/data}:/data
+    ports:
+      - "127.0.0.1:${NIGHTSHIFT_PORT:-8085}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    # A running job gets the time to stop at a checkpoint.
+    stop_grace_period: 70s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observability]
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9095}:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-nightshift}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: dark
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/nightshift.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3005}:3000"
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:5
+    profiles: [tools]
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8086}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  prometheus-data:
+  grafana-data:

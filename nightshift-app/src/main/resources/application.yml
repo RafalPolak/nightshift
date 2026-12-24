@@ -32,11 +32,35 @@ server:
   address: ${NIGHTSHIFT_ADDRESS:127.0.0.1}
   port: ${NIGHTSHIFT_PORT:8080}
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    diskspace:
+      path: ${nightshift.data-directory}
+
+logging:
+  level:
+    # Nightshift writes one line per step and job itself, with counts and outcome.
+    org.springframework.batch.core.launch: warn
+    org.springframework.batch.core.step.AbstractStep: warn
+  pattern:
+    # Tells to which run, day and step a line belongs, and nothing outside of jobs.
+    correlation: "%replace([%X{jobExecutionId} %X{businessDate} %X{step}] ){'\\[ *\\] ', ''}"
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
 nightshift:
+  metrics:
+    refresh: 30s  # how often the result of the latest business day is read for the metrics
   data-directory: ${NIGHTSHIFT_DATA:./runtime/data}
   zone: Europe/Berlin
   schedule:

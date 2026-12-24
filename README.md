@@ -3,85 +3,59 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phases 0 to 6 of 8 are done: all ten jobs, a REST API, a nightly schedule and a command line. Docker images,
-> monitoring and the runbook follow. The [implementation plan](docs/PLAN.md) describes the remaining phases.
-
-## Requirements
-
-- JDK 25 or newer, with `JAVA_HOME` pointing to it
-- Docker, running: the integration tests start PostgreSQL in a container
-
-Maven does not have to be installed. The included wrapper downloads a pinned version and verifies its checksum.
-
-## Build
-
-The commands are for PowerShell. On Linux and macOS use `./mvnw` instead of `.\mvnw.cmd`.
-
-| Task | Command |
-|---|---|
-| Full build with all checks | `.\mvnw.cmd clean verify` |
-| Unit tests only, without Docker | `.\mvnw.cmd test` |
-| Format the code | `.\mvnw.cmd spotless:apply` |
-
-The coverage report of each module is written to `<module>/target/site/jacoco/index.html`.
+> **Status:** phases 0 to 7 of 8 are done: all ten jobs, a REST API, a nightly schedule, a command line, Docker images and
+> monitoring. The last phase completes the documentation, see the [implementation plan](docs/PLAN.md).
 
 ## Try it
 
-Until there is a Docker Compose file (phase 7), start a database by hand. The usual ports 5432 and 8080 are often taken
-by other projects, so this example uses 5439 and 8085:
+All you need is Docker with Docker Compose. This builds the application and starts it with a database and the sample
+files:
 
 ```powershell
-docker run -d --name nightshift-db -e POSTGRES_USER=nightshift -e POSTGRES_PASSWORD=nightshift -p 127.0.0.1:5439:5432 postgres:18-alpine
+docker compose --profile observability up -d --build --wait
 ```
 
-Build the application and put the sample files into its inbox:
+Close the two sample days. On Linux and macOS, use `scripts/run-eod.sh 2026-12-16` instead:
 
 ```powershell
-.\mvnw.cmd -DskipTests package
-```
-
-```powershell
-New-Item -ItemType Directory -Force runtime\data | Out-Null; Copy-Item -Recurse sample-data\inbox runtime\data\inbox
-```
-
-Set these variables in every PowerShell window you use for this example:
-
-```powershell
-$env:NIGHTSHIFT_DB_URL = 'jdbc:postgresql://localhost:5439/nightshift'; $env:NIGHTSHIFT_DB_PASSWORD = 'nightshift'; $env:NIGHTSHIFT_PORT = '8085'
-```
-
-Start the server:
-
-```powershell
-java -jar nightshift-app\target\nightshift-app-0.1.0-SNAPSHOT.jar
-```
-
-Now open <http://localhost:8085/swagger-ui.html>, or close both sample days from a second PowerShell window:
-
-```powershell
-Invoke-RestMethod -Method Post http://localhost:8085/api/v1/jobs/endOfDayCloseJob/executions -ContentType application/json -Body '{"businessDate":"2026-12-16"}'
+powershell -ExecutionPolicy Bypass -File scripts\run-eod.ps1 -BusinessDate 2026-12-16
 ```
 
 ```powershell
-Invoke-RestMethod -Method Post http://localhost:8085/api/v1/jobs/endOfDayCloseJob/executions -ContentType application/json -Body '{"businessDate":"2026-12-17"}'
+powershell -ExecutionPolicy Bypass -File scripts\run-eod.ps1 -BusinessDate 2026-12-17
 ```
 
-The results are in `runtime\data\outbox`, for example the summary `2026-12-17\EOD_SUMMARY_20261217.md`.
+| What | Where |
+|---|---|
+| Results, for example the summary `2026-12-17\EOD_SUMMARY_20261217.md` | `runtime\data\outbox` |
+| API with Swagger UI | <http://localhost:8085/swagger-ui.html> |
+| Dashboard | <http://localhost:3005> |
+| Logs | `docker compose logs -f nightshift` |
 
-A single job can also be run without the server, from a window with the variables above. The exit code is 0 when the job
-has completed, 1 when it has failed and 2 when it could not be started:
+The second day contains [planted defects](sample-data/README.md), so it is closed with exceptions. To run a single job
+from the command line and get an exit code, use for example:
 
 ```powershell
-java -jar nightshift-app\target\nightshift-app-0.1.0-SNAPSHOT.jar run endOfDayCloseJob 2026-12-17 --rerun
+docker compose run --rm nightshift run endOfDayCloseJob 2026-12-17 --rerun
 ```
 
-To remove the example again, stop the server, delete the directory `runtime` and remove the database:
+Stop everything and delete the database with the first command, and the files with the second one:
 
 ```powershell
-docker rm -f nightshift-db
+docker compose --profile observability down --volumes
 ```
+
+```powershell
+Remove-Item -Recurse -Force runtime
+```
+
+`--profile observability` adds Prometheus and Grafana and can be left out. `--profile tools` adds
+[Adminer](http://localhost:8086) for a look into the database. All ports are reachable from this computer only.
 
 ### Settings
+
+Copy [`.env.example`](.env.example) to `.env` to change ports, passwords or the schedule for Docker Compose. The
+application itself understands these environment variables:
 
 | Environment variable | Default | Meaning |
 |---|---|---|
@@ -90,6 +64,29 @@ docker rm -f nightshift-db
 | `NIGHTSHIFT_PORT` | `8080` | Port of the API |
 | `NIGHTSHIFT_ADDRESS` | `127.0.0.1` | The API has no login, so by default only this computer can reach it |
 | `NIGHTSHIFT_END_OF_DAY_CRON` | `-` (off) | When to close the day before, for example `0 30 2-6 * * *` for 2:30 with hourly retries |
+| `SPRING_PROFILES_ACTIVE` | none, `docker` in the image | `docker` writes logs as JSON |
+
+## Development
+
+Requirements:
+
+- JDK 25 or newer, with `JAVA_HOME` pointing to it
+- Docker, running: the integration tests start PostgreSQL in a container
+
+Maven does not have to be installed. The included wrapper downloads a pinned version and verifies its checksum.
+
+### Build
+
+The commands are for PowerShell. On Linux and macOS use `./mvnw` instead of `.\mvnw.cmd`.
+
+| Task | Command |
+|---|---|
+| Full build with all checks | `.\mvnw.cmd clean verify` |
+| Unit tests only, without Docker | `.\mvnw.cmd test` |
+| Format the code | `.\mvnw.cmd spotless:apply` |
+| Test the whole system in containers | `scripts\smoke-test.ps1` or `scripts/smoke-test.sh` |
+
+The coverage report of each module is written to `<module>/target/site/jacoco/index.html`.
 
 ## Quality gates
 

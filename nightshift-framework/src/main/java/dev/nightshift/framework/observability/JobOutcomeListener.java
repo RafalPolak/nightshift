@@ -47,7 +47,7 @@ public final class JobOutcomeListener implements JobExecutionListener {
 
         Map<String, Long> reasons = rejects.remove(execution.getId());
         steps.stream()
-                .filter(step -> hasCode(step, ExitStatuses.COMPLETED_WITH_DISCREPANCIES))
+                .filter(step -> hasCode(step, ExitStatuses.COMPLETED_WITH_DISCREPANCIES) && step.getWriteCount() > 0)
                 .forEach(step ->
                         meters.counter("nightshift.discrepancies", "job", job).increment(step.getWriteCount()));
 

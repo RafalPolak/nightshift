@@ -106,11 +106,21 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
     }
 
     private static String messageOf(Throwable failure) {
-        Throwable source = failure instanceof DataIntegrityViolationException violation
-                ? violation.getMostSpecificCause()
-                : failure;
-        String message = storable(String.valueOf(source.getMessage()));
+        String message = failure instanceof DataIntegrityViolationException violation
+                ? describe(violation)
+                : String.valueOf(failure.getMessage());
+        message = storable(message);
         return message.length() <= MAX_MESSAGE_LENGTH ? message : message.substring(0, MAX_MESSAGE_LENGTH);
+    }
+
+    /**
+     * Takes the message and its detail. The PostgreSQL driver puts the detail on a line of its own and labels it in the
+     * language of the server, for example {@code Szczegóły: Key (id)=(1) already exists.}, so the label is left out.
+     */
+    private static String describe(DataIntegrityViolationException violation) {
+        String[] lines =
+                String.valueOf(violation.getMostSpecificCause().getMessage()).split("\\R", 3);
+        return lines.length == 1 ? lines[0] : lines[0] + "; " + lines[1].strip().replaceFirst("^\\p{L}+: ", "");
     }
 
     /** PostgreSQL cannot store the NUL character, and saving a reject must never fail because of its content. */
