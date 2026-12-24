@@ -40,16 +40,16 @@ class ReconciliationIT {
             @Nullable BigDecimal actual) {}
 
     private static final Tolerance TOLERANCE = Tolerance.absolute(new BigDecimal("0.50"));
-    private static final Reconciler<String, Amount, Amount, Difference> RECONCILER = (key, left, right) -> {
+    private static final Reconciler<String, Amount, Amount, Difference> RECONCILER = (key, left, right, run) -> {
         if (left == null) {
-            return new Difference(DAY.value(), Kind.MISSING_LEFT, key, null, right.amount());
+            return new Difference(run.businessDate().value(), Kind.MISSING_LEFT, key, null, right.amount());
         }
         if (right == null) {
-            return new Difference(DAY.value(), Kind.MISSING_RIGHT, key, left.amount(), null);
+            return new Difference(run.businessDate().value(), Kind.MISSING_RIGHT, key, left.amount(), null);
         }
         return TOLERANCE.accepts(left.amount(), right.amount())
                 ? null
-                : new Difference(DAY.value(), Kind.AMOUNT, key, left.amount(), right.amount());
+                : new Difference(run.businessDate().value(), Kind.AMOUNT, key, left.amount(), right.amount());
     };
     private static final String LEFT = "SELECT order_no, sum(price) AS amount FROM order_line"
             + " WHERE business_date = :businessDate AND shop = 'left' GROUP BY order_no ORDER BY order_no COLLATE \"C\"";
@@ -88,7 +88,7 @@ class ReconciliationIT {
 
     @Test
     void completesNormallyWhenEverythingMatches() throws Exception {
-        JobExecution execution = platform.run(job(LEFT, (key, left, right) -> null));
+        JobExecution execution = platform.run(job(LEFT, (key, left, right, run) -> null));
 
         assertThat(execution.getExitStatus().getExitCode()).isEqualTo("COMPLETED");
     }
@@ -96,11 +96,11 @@ class ReconciliationIT {
     @Test
     void restartNeitherLosesNorRepeatsAKey() throws Exception {
         AtomicBoolean broken = new AtomicBoolean(true);
-        Job job = job(LEFT, (key, left, right) -> {
+        Job job = job(LEFT, (key, left, right, run) -> {
             if (broken.get() && key.equals("A4")) {
                 throw new IllegalStateException("simulated defect");
             }
-            return RECONCILER.reconcile(key, left, right);
+            return RECONCILER.reconcile(key, left, right, run);
         });
 
         assertThat(platform.run(job).getStatus()).isEqualTo(BatchStatus.FAILED);
@@ -117,7 +117,8 @@ class ReconciliationIT {
     @Test
     void rerunReplacesOnlyItsOwnKindOfDifference() throws Exception {
         platform.sql.update("INSERT INTO difference VALUES ('2026-12-17', 'OTHER_JOB', 'Z', 1, 1)");
-        Job job = job(LEFT, (key, left, right) -> key.equals("A2") ? RECONCILER.reconcile(key, left, right) : null);
+        Job job = job(
+                LEFT, (key, left, right, run) -> key.equals("A2") ? RECONCILER.reconcile(key, left, right, run) : null);
         platform.run(job);
 
         platform.run(job, RunParameters.rerun(DAY, 1));

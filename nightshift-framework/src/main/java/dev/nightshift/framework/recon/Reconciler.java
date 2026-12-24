@@ -1,5 +1,6 @@
 package dev.nightshift.framework.recon;
 
+import dev.nightshift.framework.params.RunContext;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -11,5 +12,5 @@ import org.jspecify.annotations.Nullable;
 public interface Reconciler<K, L, R, D> {
 
     /** Returns the difference, or null when both sides agree. */
-    @Nullable D reconcile(K key, @Nullable L left, @Nullable R right);
+    @Nullable D reconcile(K key, @Nullable L left, @Nullable R right, RunContext context);
 }

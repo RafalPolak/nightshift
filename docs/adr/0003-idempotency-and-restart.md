@@ -46,6 +46,8 @@ run a job again without creating duplicates or losing rows. There are two differ
 - Between the delete and the end of the import, staging is incomplete for that store and date. Readers of staging run
   only after the imports have finished, and `central` is never in this state because its replacement happens in one
   transaction.
+- Closing stock is the starting point of the next day. After an earlier day has been repeated, the days after it have to
+  be repeated as well, in order.
 - Every job needs two tests for this: a restart after a forced failure, and a rerun that leaves no duplicates or
   leftovers.
 

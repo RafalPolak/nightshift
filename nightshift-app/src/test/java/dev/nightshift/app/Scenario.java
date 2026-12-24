@@ -21,6 +21,10 @@ public class Scenario {
     public static final BusinessDate DAY_1 = BusinessDate.of("2026-12-16");
     public static final BusinessDate DAY_2 = BusinessDate.of("2026-12-17");
 
+    public static final String[] INTAKE = {"masterDataSyncJob", "storeFileIntakeJob"};
+    public static final String[] IMPORTS = {"salesImportJob", "inventoryImportJob", "tenderImportJob"};
+    public static final String[] RECONCILIATIONS = {"salesReconciliationJob", "inventoryReconciliationJob"};
+
     /** Set for all integration tests as {@code nightshift.data-directory}. */
     static final String DATA_DIRECTORY = "target/test-data";
 
@@ -39,12 +43,12 @@ public class Scenario {
         this.operator = operator;
     }
 
-    /** Removes all files and all rows except the tax codes, which come with the schema. */
+    /** Removes all files and all rows except those that come with the schema. */
     public Scenario reset() throws IOException {
         FileSystemUtils.deleteRecursively(data);
         List<String> tables = sql.queryForList(
                 "SELECT table_schema || '.' || table_name FROM information_schema.tables"
-                        + " WHERE table_schema IN ('batch', 'ops', 'staging', 'central') AND table_name <> 'tax_code'",
+                        + " WHERE table_schema IN ('batch', 'ops', 'staging', 'central') AND table_type = 'BASE TABLE' AND table_name NOT IN ('tax_code', 'ledger_account')",
                 String.class);
         sql.execute("TRUNCATE " + String.join(", ", tables));
         return this;
@@ -73,6 +77,22 @@ public class Scenario {
             }
         }
         return this;
+    }
+
+    /** Runs everything up to the posting of a day. */
+    public Scenario post(BusinessDate date) throws Exception {
+        return runAll(date, INTAKE)
+                .runAll(date, IMPORTS)
+                .runAll(date, RECONCILIATIONS)
+                .runAll(date, "centralConsolidationJob");
+    }
+
+    public Path outbox(String file) {
+        return data.resolve("outbox").resolve(file);
+    }
+
+    public static Path golden(String file) {
+        return Path.of("src/test/resources/golden", file);
     }
 
     public List<String> query(String query, Object... arguments) {

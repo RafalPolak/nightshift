@@ -1,0 +1,53 @@
+H20261217EURNS-20261217
+     10001 1000  Cash clearing                       5378.04           0.00
+     20001 1010  Card clearing                       9533.52           0.00
+     30001 1020  Voucher clearing                     870.99           0.00
+     40001 2200  VAT payable standard rate              0.00        1401.09
+     50001 2210  VAT payable reduced rate               0.00         484.99
+     60001 4000  Revenue standard rate                  0.00        7000.85
+     70001 4010  Revenue reduced rate                   0.00        4850.32
+     80001 4020  Revenue zero rate                      0.00        2045.34
+     90001 6900  Cash differences                       0.04           0.00
+    100002 1000  Cash clearing                       5555.01           0.00
+    110002 1010  Card clearing                       9846.26           0.00
+    120002 1020  Voucher clearing                     662.35           0.00
+    130002 2200  VAT payable standard rate              0.00        1321.82
+    140002 2210  VAT payable reduced rate               0.00         581.67
+    150002 4000  Revenue standard rate                  0.00        6604.92
+    160002 4010  Revenue reduced rate                   0.00        5816.32
+    170002 4020  Revenue zero rate                      0.00        1776.40
+    180002 6900  Cash differences                      37.51           0.00
+    190003 1000  Cash clearing                       5074.50           0.00
+    200003 1010  Card clearing                       9124.92           0.00
+    210003 1020  Voucher clearing                     943.57           0.00
+    220003 2200  VAT payable standard rate              0.00        1382.98
+    230003 2210  VAT payable reduced rate               0.00         457.36
+    240003 4000  Revenue standard rate                  0.00        6909.86
+    250003 4010  Revenue reduced rate                   0.00        4573.48
+    260003 4020  Revenue zero rate                      0.00        1818.94
+    270003 6900  Cash differences                       0.00           0.37
+    280004 1390  Unreconciled takings               15457.52           0.00
+    290004 2200  VAT payable standard rate              0.00        1341.43
+    300004 2210  VAT payable reduced rate               0.00         513.84
+    310004 4000  Revenue standard rate                  0.00        6703.16
+    320004 4010  Revenue reduced rate                   0.00        5138.53
+    330004 4020  Revenue zero rate                      0.00        1760.56
+    340005 1000  Cash clearing                       5134.91           0.00
+    350005 1010  Card clearing                       9727.52           0.00
+    360005 1020  Voucher clearing                     235.75           0.00
+    370005 2200  VAT payable standard rate              0.00        1249.42
+    380005 2210  VAT payable reduced rate               0.00         507.97
+    390005 4000  Revenue standard rate                  0.00        6242.97
+    400005 4010  Revenue reduced rate                   0.00        5079.66
+    410005 4020  Revenue zero rate                      0.00        2018.44
+    420005 6900  Cash differences                       0.28           0.00
+    430006 1000  Cash clearing                       4541.13           0.00
+    440006 1010  Card clearing                      10277.11           0.00
+    450006 1020  Voucher clearing                     320.37           0.00
+    460006 2200  VAT payable standard rate              0.00        1410.14
+    470006 2210  VAT payable reduced rate               0.00         483.09
+    480006 4000  Revenue standard rate                  0.00        7046.49
+    490006 4010  Revenue reduced rate                   0.00        4831.19
+    500006 4020  Revenue zero rate                      0.00        1367.04
+    510006 6900  Cash differences                       0.00           0.66
+T    51       92721.30       92721.30

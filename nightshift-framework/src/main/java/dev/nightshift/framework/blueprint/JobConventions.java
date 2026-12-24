@@ -11,7 +11,9 @@ import org.springframework.batch.core.job.builder.JobBuilder;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.infrastructure.item.ItemStream;
 import org.springframework.batch.infrastructure.repeat.RepeatStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What all jobs have in common: parameter checks, logging context, summary line, exit status and metrics.
@@ -47,6 +49,15 @@ public final class JobConventions {
     public Step step(String jobName, String stepName, BiFunction<StepExecution, RunContext, Step> binder) {
         return new LateBoundStep(
                 jobName + "." + StepBlueprint.requireValidName(stepName), null, binder::apply, this::failing);
+    }
+
+    /**
+     * Runs an action in a transaction when a step starts from the beginning, but not when it continues after a failure.
+     * To be registered as a stream of a chunk-oriented step, for example to remove what an earlier run has written.
+     */
+    public ItemStream onFirstStart(Runnable action) {
+        TransactionTemplate transaction = new TransactionTemplate(platform.transactionManager());
+        return new FirstStart(() -> "started", () -> transaction.executeWithoutResult(status -> action.run()));
     }
 
     /**

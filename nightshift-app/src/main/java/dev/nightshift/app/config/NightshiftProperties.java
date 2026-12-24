@@ -23,7 +23,16 @@ import org.springframework.validation.annotation.Validated;
 public record NightshiftProperties(
         @NotNull Path dataDirectory,
         @Valid @DefaultValue Batch batch,
-        @Valid @DefaultValue Intake intake) {
+        @Valid @DefaultValue Intake intake,
+        @Valid @DefaultValue Reconciliation reconciliation) {
+
+    /**
+     * @param cashTolerance how far the cash of a register may be off in EUR
+     * @param stockTolerancePercent how far a stock count may be off, in percent of the expected quantity
+     */
+    public record Reconciliation(
+            @DecimalMin("0") @DefaultValue("0.50") BigDecimal cashTolerance,
+            @DecimalMin("0") @DefaultValue("2") BigDecimal stockTolerancePercent) {}
 
     /**
      * @param minimumCompleteness share of the expected store files that must be usable for a day to be processed, from

@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.nightshift.app.domain.BusinessDayStatus;
 import dev.nightshift.app.domain.FileStatus;
 import dev.nightshift.app.domain.InventoryFormat;
+import dev.nightshift.app.domain.ReconType;
 import dev.nightshift.app.domain.SalesFormat;
 import dev.nightshift.app.domain.StoreDayStatus;
 import dev.nightshift.app.domain.TaxCode;
+import dev.nightshift.app.domain.TenderType;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -58,8 +61,22 @@ class MigrationIT {
         assertThat(allowedValues("central.store", "inventory_format")).isEqualTo(names(InventoryFormat.values()));
         assertThat(allowedValues("ops.store_day_status", "status")).isEqualTo(names(StoreDayStatus.values()));
         assertThat(allowedValues("ops.file_registry", "status")).isEqualTo(names(FileStatus.values()));
+        assertThat(allowedValues("central.recon_discrepancy", "recon_type")).isEqualTo(names(ReconType.values()));
         assertThat(jdbc.queryForList("SELECT tax_code FROM central.tax_code ORDER BY tax_code", String.class))
                 .isEqualTo(names(TaxCode.values()));
+    }
+
+    /** The export fails when an account is missing, so a new tax code or means of payment needs one. */
+    @Test
+    void everyKindOfPostingHasAnAccount() {
+        List<String> needed = new ArrayList<>(List.of("CASH_DIFFERENCE", "UNRECONCILED"));
+        names(TenderType.values()).forEach(type -> needed.add("TENDER_" + type));
+        names(TaxCode.values()).forEach(code -> needed.add("REVENUE_" + code));
+        jdbc.queryForList("SELECT 'TAX_' || tax_code FROM central.tax_code WHERE rate > 0", String.class)
+                .forEach(needed::add);
+
+        assertThat(jdbc.queryForList("SELECT posting FROM central.ledger_account", String.class))
+                .containsExactlyInAnyOrderElementsOf(needed);
     }
 
     private List<String> columnsOf(String schema) {

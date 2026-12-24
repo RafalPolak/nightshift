@@ -173,7 +173,7 @@ final class StepAssembler {
         ChunkOrientedStepBuilder<KeyedPair<K, L, R>, D> builder = this.<KeyedPair<K, L, R>, D>chunk(execution).stream(
                         firstStart)
                 .reader(reader)
-                .processor(pair -> step.reconciler().reconcile(pair.key(), pair.left(), pair.right()))
+                .processor(pair -> step.reconciler().reconcile(pair.key(), pair.left(), pair.right(), context))
                 .writer(new SavepointItemWriter<>(
                         platform.transactionManager(), chunk -> target.write(platform.jdbc(), chunk.getItems())));
         return repeatingWrites(builder)

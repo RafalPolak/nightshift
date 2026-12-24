@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 to 3 done** · last updated 2026-12-24
+> Status: **approved, phases 0 to 4 done** · last updated 2026-12-24
 > This document is the agreed blueprint for the implementation phases in section 11.
 
 ---
@@ -95,7 +95,7 @@ Store-day:     EXPECTED → VALIDATED      all files usable
 | `batch` | `BATCH_JOB_INSTANCE`, `BATCH_JOB_EXECUTION`, … (prefix `batch.BATCH_`) | Spring Batch metadata |
 | `ops` | `business_day`, `store_day_status`, `file_registry`, `reject_record` | Operational state, idempotency, audit |
 | `staging` | `sales_line`, `inventory_count`, `tender` | Landing area per business date, purged by housekeeping |
-| `central` | `tax_code`, `store`, `product`, `stock_position`, `daily_sales_fact`, `store_day_summary`, `recon_discrepancy` | System of record |
+| `central` | `tax_code`, `ledger_account`, `store`, `product`, `stock_position`, `daily_sales_fact`, `store_day_summary`, `recon_discrepancy` | System of record |
 
 One `DataSource` and one `JdbcTransactionManager` mean that each chunk's business writes and Spring
 Batch's checkpoint commit in **the same transaction**. No two-phase commit is needed, and restart is exact.
@@ -172,7 +172,7 @@ public record ReconciliationStep<K extends Comparable<? super K>, L, R, D extend
 public record ExportStep<T>(…) implements StepBlueprint { … }
 
 public interface Reconciler<K, L, R, D> {
-    @Nullable D reconcile(K key, @Nullable L left, @Nullable R right);   // null = both sides agree
+    @Nullable D reconcile(K key, @Nullable L left, @Nullable R right, RunContext run);   // null = both sides agree
 }
 ```
 
@@ -267,25 +267,27 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 **Missing files:** a day with enough usable files is processed without the others, and the gaps show up in the reconciliations. When a missing file arrives, the date is processed again with the `rerun` parameter.
 
 **6. `salesReconciliationJob`** (generic)
-- Left side: Σ net sales grouped by (store, register, tenderType), from `staging.sales_line` (DB-sorted).
-- Right side: tender amounts from `staging.tender` (DB-sorted). Key: `RegisterTenderKey`.
-- Outcomes: `MATCHED`; `CASH_SHORT` or `CASH_OVER` (cash tolerance ±0.50 EUR); `CARD_MISMATCH` (tolerance 0); `MISSING_TENDER`; `MISSING_SALES`.
-- Exit status `COMPLETED_WITH_DISCREPANCIES` when any non-matched outcome exists.
+- Compares Σ gross sales with takings per store, register and means of payment.
+- Findings: `CASH_SHORT`, `CASH_OVER` (tolerance 0.50 EUR, configurable), `CARD_MISMATCH`, `VOUCHER_MISMATCH` (no tolerance), `MISSING_TENDER`, `MISSING_SALES`.
+- Findings go to `central.recon_discrepancy`, and an export step publishes them as `RECON_SALES_{d}.csv`. The job ends as `COMPLETED_WITH_DISCREPANCIES` when there are any.
 
-**7. `inventoryReconciliationJob`** (generic, same class as job 6)
-- Expected = closing book stock for D-1 + received − sold + returns ± declared adjustments. Counted = `staging.inventory_count`. Key: `StoreSkuKey`.
-- Outcomes: `MATCHED`, `SHRINKAGE`, `SURPLUS` (percentage tolerance), `NOT_COUNTED` (store quarantined or late), `UNKNOWN_SKU`. Discrepancies carry quantity and value at cost.
+**7. `inventoryReconciliationJob`** (generic, same step class as job 6)
+- Expected stock = latest closing stock before the day − sold + returned + received ± adjustments, compared with the count.
+- Findings: `SHRINKAGE`, `SURPLUS` (tolerance 2% of the expected quantity, configurable), `NOT_COUNTED` for an article missing in the count. They carry the difference valued at cost.
+- A store is compared only when both its count and its sales are known; otherwise everything it sold would look like shrinkage. A second reconciliation step reports such stores with one `STORE_NOT_RECONCILED` each instead of one finding per article.
 
 **8. `centralConsolidationJob`** (bespoke: `CentralConsolidationJobConfig`)
-- `guard` checks that both reconciliations completed for the date.
-- `postSalesFacts` aggregates staging into `daily_sales_fact` per (date, store, sku), replacing that day's partition in one transaction, so reruns are safe.
-- `updateStockPositions` (chunk) sets the closing position: the counted quantity where available, otherwise the expected quantity. It also records variance.
-- `storeDaySummary` computes KPIs (revenue, transactions, average basket, return rate, shrinkage value, discrepancy count).
-- `markStoresPosted` updates store-day statuses.
+- `guard` refuses to post a day unless all imports and reconciliations have completed, no import has run since the reconciliations, and the imported data still exists. Without the last check, repeating an old day after housekeeping would erase its figures.
+- `postSalesFacts` replaces the day's `daily_sales_fact` rows in one transaction.
+- `updateStockPositions` (chunk, paging reader) sets the closing stock: what was counted, otherwise what the books say. The variance is recorded where it means something.
+- `summarizeStores` calculates revenue, transactions, average basket, return rate, shrinkage value and number of findings per store.
+- Repeating an earlier day changes its closing stock, so the days after it have to be repeated as well.
 
 **9. `financeExportJob`** (generic)
-- Builds journal lines from `daily_sales_fact` and tenders: debit cash or card clearing, credit revenue per tax code, credit VAT payable.
-- Output: fixed-width file with a header (business date, batch id) and a trailer (line count, Σ debit, Σ credit). If the journal does not balance, the step fails and no file is published. A `.sha256` sidecar is written next to it.
+- Debits the reported takings (cash, card, voucher clearing) and credits revenue and VAT per tax code. Accounts are kept in `central.ledger_account`.
+- Takings never match sales to the cent, so the difference has accounts of its own: cash differences for registers that have reported their cash, unreconciled takings for everything else.
+- Takings and sales come from different tables. The journal therefore balances only if import and posting agree and every posting has an account; otherwise the step fails and nothing is published.
+- Output: fixed-width lines with a header (date, currency, document number) and a trailer (line count, Σ debit, Σ credit), plus a `.sha256` file.
 
 **10. `endOfDayCloseJob`** (bespoke: `EndOfDayCloseJobConfig`)
 
@@ -328,8 +330,8 @@ replenishment proposals) to show that a new import, reconciliation or export job
 | Defect | Store | Expected handling |
 |---|---|---|
 | 12 additional sales lines that cannot be accepted (bad price, negative quantity, unknown SKU, duplicate and others) | 0001, 0002 | Skipped and written to `ops.reject_record` and `REJECTS_{d}.csv`; job ends `COMPLETED_WITH_SKIPS` |
-| Checksum mismatch on inventory file | 0006 | Quarantined; inventory reconciliation reports `NOT_COUNTED`; book stock kept |
-| Tender file missing (late store) | 0004 | Store marked `LATE`; day ends `CLOSED_WITH_EXCEPTIONS`; rerun when the file arrives |
+| Checksum mismatch on inventory file | 0006 | Quarantined; the store is reported as `STORE_NOT_RECONCILED`; book stock carried on |
+| Tender file missing (late store) | 0004 | Store marked `LATE`; `MISSING_TENDER` for its registers; takings booked as unreconciled; day ends `CLOSED_WITH_EXCEPTIONS`; rerun when the file arrives |
 | Day-1 sales file sent again (same sha256) | 0002 | Detected as a duplicate and ignored |
 | Cash short by 37.40 EUR on register 2 | 0002 | `CASH_SHORT` discrepancy |
 | Shrinkage on 3 SKUs | 0003 | `SHRINKAGE` with value at cost |
@@ -450,7 +452,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | 1. Framework ✅ | All `dev.nightshift.framework` packages + unit tests; a short check against the real Batch 6.1.1 API | Framework module coverage ≥ 95%; restart, rerun and retry are proven on PostgreSQL |
 | 2. App foundation ✅ | Boot app, properties, Flyway migrations, domain records, repositories, Testcontainers base test, generator + committed sample data | The context loads against PostgreSQL; migrations are tested; an independent audit of the sample data finds exactly the planted defects |
 | 3. Ingestion ✅ | Jobs 1–5 + integration tests | All scenarios pass per job |
-| 4. Reconcile, consolidate, export | Jobs 6–9 + golden files | All scenarios pass per job |
+| 4. Reconcile, consolidate, export ✅ | Jobs 6–9 + golden files | All scenarios pass per job; results match a second calculation from the raw files |
 | 5. Orchestration | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | Golden files match |
 | 6. Ops surface | REST API, OpenAPI, scheduler, CLI mode + tests | Web slice tests pass |
 | 7. Observability and Docker | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | `docker compose up` + `run-eod` produce the outbox |
