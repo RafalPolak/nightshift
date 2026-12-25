@@ -4,10 +4,11 @@ import static dev.nightshift.framework.TestPlatform.DAY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.nightshift.framework.TestPlatform;
-import dev.nightshift.framework.fault.RejectedRecordException;
 import dev.nightshift.framework.io.FileFormat;
 import dev.nightshift.framework.io.InputFile;
+import dev.nightshift.framework.io.RejectedRecordException;
 import dev.nightshift.framework.io.TableWrite;
+import dev.nightshift.framework.observability.FailureReasons;
 import dev.nightshift.framework.params.RunParameters;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -116,6 +117,7 @@ class PipelineIT {
         broken.set(true);
         JobExecution failed = platform.run(pipeline);
         assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(failed)).isEqualTo("breakingJob: work: simulated defect");
         assertThat(platform.count("order_line"))
                 .as("the other branch was allowed to finish")
                 .isEqualTo(1);
@@ -156,21 +158,26 @@ class PipelineIT {
 
     /** Without the protection, PostgreSQL refuses some of these starts. */
     @Test
-    void manyJobsCanStartAtTheSameTime() throws Exception {
-        AtomicInteger runs = new AtomicInteger();
+    void manyJobsCanStartAndContinueAtTheSameTime() throws Exception {
         List<Callable<JobExecution>> starts = new ArrayList<>();
-        for (int i = 0; i < 8; i++) {
-            Job job = task("concurrentJob" + i, runs);
-            for (int rerun = 1; rerun <= 5; rerun++) {
-                int number = rerun;
-                starts.add(() -> platform.run(job, RunParameters.rerun(DAY, number)));
-            }
+        for (int i = 0; i < 40; i++) {
+            AtomicBoolean fails = new AtomicBoolean(true);
+            Job job = platform.job(new JobBlueprint("concurrentJob" + i, "", new TaskStep("work", run -> {
+                if (fails.getAndSet(false)) {
+                    throw new IllegalStateException("simulated defect");
+                }
+                return 1;
+            })));
+            starts.add(() -> {
+                JobExecution failed = platform.run(job);
+                assertThat(FailureReasons.of(failed)).isEqualTo("work: simulated defect");
+                return platform.run(job);
+            });
         }
         try (ExecutorService threads = Executors.newFixedThreadPool(8)) {
             for (Future<JobExecution> started : threads.invokeAll(starts)) {
                 assertThat(started.get().getStatus()).isEqualTo(BatchStatus.COMPLETED);
             }
         }
-        assertThat(runs).hasValue(40);
     }
 }

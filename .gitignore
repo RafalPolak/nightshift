@@ -18,3 +18,8 @@ target/
 .settings/
 .DS_Store
 Thumbs.db
+
+# Local settings and backups, see docs/runbook.md
+/compose.override.yaml
+/nightshift.dump
+/nightshift-files.zip

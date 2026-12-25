@@ -1,7 +1,8 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **approved, phases 0 to 7 done** · last updated 2026-12-24
-> This document is the agreed blueprint for the implementation phases in section 11.
+> Status: **all phases done** · last updated 2026-12-25
+> This document is the agreed blueprint for the implementation phases in section 11. To use or change the system, start with the
+> [architecture](architecture.md), the [jobs](jobs.md) and the [runbook](runbook.md).
 
 ---
 
@@ -149,12 +150,12 @@ reverse. The framework module contains no retail concepts.
 | Package | Contents |
 |---|---|
 | `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R,D>`, `ExportStep<T>`, `TaskStep`), `RecordMapper<I,O>`, `BlueprintJobFactory`, `JobConventions` (for hand-written jobs: child jobs, parallel steps, repeatable steps), `BatchPlatform`, `BatchSettings` |
-| `io` | `FileFormat` (CSV, fixed-width, JSON, XML), `RecordLayout<T>` (files and tables derived from a record class, `@Width` for fixed-width), `TableWrite<T>` (INSERT or UPSERT, and what a rerun replaces), `Query<T>`, `LineFormat<T>`, `AtomicFileItemWriter<T>`, `ControlTotals<T>`, `FileSource`, `Checksums` |
+| `io` | `FileFormat` (CSV, fixed-width, JSON, XML), `RecordLayout<T>` (files and tables derived from a record class, `@Width` for fixed-width), `TableWrite<T>` (INSERT or UPSERT, and what a rerun replaces), `Query<T>`, `LineFormat<T>`, `AtomicFileItemWriter<T>`, `ControlTotals<T>`, `FileSource`, `Checksums`, `RejectedRecordException` |
 | `recon` | `MergeJoinItemReader<K,L,R>`, `KeyedPair<K,L,R>`, `Reconciler<K,L,R,D>`, `Tolerance` (exact, absolute, percent) |
-| `fault` | `RejectedRecordException`, `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>`, `RetryingJobRepository` (jobs that start at the same moment) |
+| `fault` | `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>`, `RetryingJobRepository` (jobs that start at the same moment) |
 | `task` | `Task`, `SqlTask`, `ArchiveTask` and `RestoreTask` (zip) |
 | `params` | `BusinessDate`, `RunParameters`, `BusinessDateParametersValidator`, `RunContext` |
-| `observability` | `LogContext`, `JobOutcomeListener` (summary line, exit status, metrics), `StepOutcomeListener`, `RejectTally`, `ExitStatuses` |
+| `observability` | `LogContext`, `JobOutcomeListener` (summary line, exit status, metrics), `StepOutcomeListener`, `FailureReasons`, `RejectTally`, `ExitStatuses` |
 
 ### 4.4 Generic design: jobs are declarations
 
@@ -218,8 +219,9 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 ### 4.5 Platform conventions (applied by the factory to every job)
 
 - **Job parameters:** `businessDate` (identifying, a `LocalDate`, required) and `rerun` (identifying `Long`, optional). Other identifying parameters are refused, because each would create a new instance of an already processed day. Everything else comes from configuration.
-- **Restart vs rerun:** *restart* resumes a FAILED or STOPPED execution from the last committed chunk, provided the input file is unchanged. *Rerun* creates a new instance; writers are idempotent (upsert for master data; delete by date and store, then insert, for staging and facts). See ADR-0003.
+- **Restart vs rerun:** *restart* resumes the latest run of a date, if it has failed or was stopped, from the last committed chunk, provided the input file is unchanged. *Rerun* creates a new instance; writers are idempotent (upsert for master data; delete by date and store, then insert, for staging and facts). See ADR-0003.
 - **Rejects:** a bad record is set aside with file, position, reason and original text. A step fails when a file exceeds the skip limit, or at once for any other kind of error.
+- **Reasons:** a failed step keeps its reason in one line. Partitions and child jobs pass theirs on to the job that was started.
 - **Exit statuses:** `COMPLETED`, `COMPLETED_WITH_SKIPS`, `COMPLETED_WITH_DISCREPANCIES`, `NOOP` (no input), `FAILED`.
 - **Naming:** jobs `camelCaseJob`; steps `<job>.<step>`; partitions `<job>.<step>:<key>`; metrics `nightshift.*`; outputs `<TYPE>_<yyyyMMdd>[_<store>].<ext>`.
 - **Files:** never modified in place. Outbox writes are atomic (`.part`, then rename on step success). Inbox files move to the archive only after the day closes. Invalid files go to quarantine with a `.reason` file.
@@ -255,11 +257,11 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 - `prepare` forgets earlier findings of the date and notes which stores are expected.
 - `inspectStores` (chunk, one store per transaction) compares each manifest with the files: presence, sha256, record count and readable structure. Files that cannot be used are **copied** to the quarantine with a `.reason` file. The original stays, so that checking again gives the same result.
 - `publishReport` writes `INTAKE_{d}.json`, also when the delivery is not sufficient.
-- A decider compares the share of usable files with `nightshift.intake.minimum-completeness` (default 80%). It counts files, not stores, because each file is imported on its own. Below the threshold the job fails with an error message.
+- A decider compares the share of usable files with `nightshift.intake.minimum-completeness` (default 80%). It counts files, not stores, because each file is imported on its own. Below the threshold, the step `refuseDelivery` fails the job and says why.
 - All steps run again on a restart, since the usual reason for one is that more files have arrived.
 
 **3–5. Store file imports** (generic, one partition per store file, declared by one method)
-- Steps: `load` → `markProcessed`. Only files the intake has approved are read, whatever the status of the store's other files is.
+- Steps: `load` → `markProcessed`. Only files the intake has approved are read, with exactly the approved content, whatever the status of the store's other files is.
 - Each record is validated, checked against the products and mapped. Sales lines get their gross amount and the tax included in it; voided ones are left out.
 - Bad records are rejected up to a limit per file, then that file's import fails while the other stores go on. Temporary database errors are retried.
 - A restart continues each failed partition at its last committed chunk. A corrected file needs a rerun of intake and import.
@@ -313,8 +315,7 @@ endOfDayCloseJob(businessDate = D)
 - A day is closed with exceptions when a file is missing or unusable, a record was rejected or a discrepancy was found.
 - **Late files after closing:** put them into the inbox together with a new manifest and start the job with the next `rerun` number. The archived files are added automatically.
 
-**Extensibility check:** `docs/jobs.md` will include a short "adding a new job" walkthrough (for example,
-replenishment proposals) to show that a new import, reconciliation or export job is one bean method.
+**Extensibility check:** [`docs/jobs.md`](jobs.md#add-a-job-of-your-own) adds an eleventh job, order proposals, with one bean method.
 
 ---
 
@@ -367,9 +368,9 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 - **Context fields:** `job`, `jobExecutionId`, `step`, `businessDate`, and `storeId` in partitions. Every step sets them itself, so they are right on pooled threads as well.
 - **Level policy:**
   - INFO: lifecycle events, plus one summary line per step and per job.
-  - WARN: per-store anomalies (late, quarantined, discrepancy above threshold) and skip totals.
+  - WARN: per-store anomalies (late, quarantined) and days closed with exceptions.
   - DEBUG: individual rejects (they are always persisted to the reject table).
-  - ERROR: failures, with root cause and a restart hint.
+  - ERROR: failures, with their reason and a restart hint.
 - Example summary line:
   `salesImportJob COMPLETED_WITH_SKIPS [exec=42 date=2026-12-17] 3.2s read=5412 written=5400 skipped=12 {INVALID_PRICE=5, UNKNOWN_SKU=4, NEGATIVE_QTY=3}`
 - **Metrics** at `/actuator/prometheus`: Spring Batch's timers for jobs and steps, counters for rejects and discrepancies, and the result of the latest business day (`nightshift_day_*`: status, deliveries, rejects, discrepancies, revenue). The latter are read from the database, because counters vanish with the process and miss jobs run from the command line.
@@ -391,11 +392,11 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 | `GET /api/v1/business-days/{date}/discrepancies` · `/rejects` | Findings, page by page |
 
 - Errors are RFC 9457 problem details. The API is documented at `/swagger-ui.html`.
-- **One job at a time**, across all processes, with automatic recovery after a crash (ADR-0004).
+- **One job at a time**, across all processes, with automatic recovery after a crash of the application or the database (ADR-0004).
 - **Schedule:** `nightshift.schedule.end-of-day-cron` runs the end-of-day job for the day before; off by default. If it fires several times a night, for example `0 30 2-6 * * *`, a failed day is continued and a closed one left alone.
 - **Command line:** `run <job> <date> [--rerun]` and `restart <execution id>` run one job and end with exit code 0 (completed), 1 (failed) or 2 (refused).
 - **No login:** the API listens on this computer only, unless `NIGHTSHIFT_ADDRESS` says otherwise.
-- **Runbook** (`docs/runbook.md`): restart a failed run, reprocess a date, handle a late store, release a quarantined file.
+- **Runbook** ([`docs/runbook.md`](runbook.md)): find the reason, continue, process a day again, release a quarantined file, back up and restore.
 
 ---
 
@@ -414,7 +415,7 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 - **Gate:** JaCoCo `check` in `verify` for each module: **line ≥ 95%, branch ≥ 90%**. Nothing is excluded.
 - The gate is active from phase 0, so coverage never has to catch up later. A module with code but no tests counts as 0%; JaCoCo alone would skip the check.
 - `./mvnw verify` needs Docker for Testcontainers; Docker 29.9 is available on this machine.
-- **Optional:** a PIT mutation-testing profile (`-Pmutation`) to show that tests check behaviour rather than just running lines.
+- **Not built:** a PIT mutation-testing profile. Instead, defects were put into the code by hand in every phase to see that tests notice them.
 
 ---
 
@@ -456,7 +457,7 @@ Every phase ends with `./mvnw verify` passing, including the coverage gate.
 | 5. Orchestration ✅ | Job 10, housekeeping, business-day state machine, end-to-end test over 2 days | All outputs of both days match `docs/example-output`, which was checked against a second calculation |
 | 6. Ops surface ✅ | REST API, OpenAPI, scheduler, CLI mode + tests | API tests pass; the real process was killed during imports and lost nothing |
 | 7. Observability and Docker ✅ | Logging profiles, metrics, Dockerfile, compose, Grafana dashboard, scripts, smoke test | The smoke test passes with PowerShell and bash |
-| 8. Docs and hardening | `architecture.md`, `jobs.md`, `runbook.md`, example outputs, final coverage report | All gates pass; docs complete |
+| 8. Docs and hardening ✅ | `architecture.md`, `jobs.md`, `runbook.md`, final review | Every command of the runbook was carried out, the guide for new jobs was followed in a copy, all gates pass |
 
 ---
 

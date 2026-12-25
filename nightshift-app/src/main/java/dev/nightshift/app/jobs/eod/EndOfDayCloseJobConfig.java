@@ -14,12 +14,12 @@ import dev.nightshift.framework.blueprint.TaskStep;
 import dev.nightshift.framework.io.AtomicFiles;
 import dev.nightshift.framework.io.LineFormat;
 import dev.nightshift.framework.io.Query;
+import dev.nightshift.framework.observability.FailureReasons;
 import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunContext;
 import dev.nightshift.framework.task.ArchiveTask;
 import dev.nightshift.framework.task.RestoreTask;
 import java.util.List;
-import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.batch.core.BatchStatus;
@@ -203,15 +203,7 @@ class EndOfDayCloseJobConfig {
         }
 
         private String reasonOf(JobExecution execution) {
-            if (execution.getStatus() == BatchStatus.STOPPED) {
-                return "it was stopped";
-            }
-            String failedSteps = execution.getStepExecutions().stream()
-                    .filter(step -> step.getStatus() != BatchStatus.COMPLETED)
-                    .map(step -> step.getStepName().substring(JOB.length() + 1))
-                    .sorted()
-                    .collect(Collectors.joining(", "));
-            return "failed in " + failedSteps;
+            return execution.getStatus() == BatchStatus.STOPPED ? "it was stopped" : FailureReasons.of(execution);
         }
     }
 }

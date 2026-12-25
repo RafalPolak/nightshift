@@ -29,6 +29,7 @@ import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.launch.support.JobOperatorFactoryBean;
 import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.context.SmartLifecycle;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -95,7 +96,8 @@ public class JobRunner implements SmartLifecycle {
 
     /**
      * Starts a job for a business date and returns as soon as it runs. If the last run for that date has failed or was
-     * stopped, it is continued.
+     * stopped, it is continued. The last run can be a rerun; an older one that has failed is out of date and stays as it
+     * is.
      *
      * @param rerun whether to process a date again that was already completed
      * @throws JobRefusedException when the job cannot run now
@@ -110,16 +112,24 @@ public class JobRunner implements SmartLifecycle {
             throw new JobRefusedException(date + " is in the future");
         }
         return launch(
-                job, () -> rerun ? RunParameters.rerun(date, nextRerun(date)) : RunParameters.forDate(date), startedBy);
+                job,
+                () -> rerun
+                        ? RunParameters.rerun(date, nextRerun(date))
+                        : findLastRun(jobName, date)
+                                .map(JobExecution::getJobParameters)
+                                .orElseGet(() -> RunParameters.forDate(date)),
+                startedBy);
     }
 
     /** Continues exactly this run, which can also be a rerun. */
     public JobExecution relaunch(long executionId, String startedBy) {
         JobExecution execution = require(executionId);
         String name = execution.getJobInstance().getJobName();
-        JobExecution last = repository.getLastJobExecution(execution.getJobInstance());
-        if (last != null && last.getId() != executionId) {
-            throw new JobRefusedException("Execution " + executionId + " was already continued by " + last.getId());
+        BusinessDate date = BusinessDate.from(execution.getJobParameters());
+        long last = findLastRun(name, date).orElse(execution).getId();
+        if (last != executionId) {
+            throw new JobRefusedException("Execution " + last + " is a later run of " + name + " for " + date
+                    + ". Only the latest one can be continued.");
         }
         Job job = jobs.get(name);
         if (job == null) {
@@ -158,12 +168,17 @@ public class JobRunner implements SmartLifecycle {
      */
     private RunLock.Held acquireLock() {
         long deadline = System.nanoTime() + LOCK_PATIENCE.toNanos();
-        Optional<RunLock.Held> held = lock.tryAcquire();
+        Optional<RunLock.Held> held = tryAcquireLock();
         while (held.isEmpty() && System.nanoTime() < deadline && findRunning().isEmpty()) {
             LockSupport.parkNanos(LOCK_POLLING.toNanos());
-            held = lock.tryAcquire();
+            held = tryAcquireLock();
         }
         return held.orElseThrow(() -> new JobRefusedException("Another job is running. Only one can run at a time."));
+    }
+
+    /** A restart of the database frees the lock, even though a job of this process may still be running. */
+    private Optional<RunLock.Held> tryAcquireLock() {
+        return latest != null && latest.isRunning() ? Optional.empty() : lock.tryAcquire();
     }
 
     /**
@@ -178,6 +193,21 @@ public class JobRunner implements SmartLifecycle {
                     execution.getJobInstance().getJobName());
             operator.recover(execution);
         }
+        markUnknownAsFailed("batch.batch_step_execution");
+        int runs = markUnknownAsFailed("batch.batch_job_execution");
+        if (runs > 0) {
+            log.warn("Runs that had lost the database are marked as failed, so that they can be continued: {}", runs);
+        }
+    }
+
+    /**
+     * Spring Batch does not know how a transaction has ended when the database is lost, and then refuses to go on: data
+     * and checkpoint might not match. Here both are committed in the same transaction, so they always do.
+     */
+    private int markUnknownAsFailed(String table) {
+        return jdbc.sql("UPDATE " + table + " SET status = 'FAILED', exit_code = 'FAILED', version = version + 1"
+                        + " WHERE status = 'UNKNOWN'")
+                .update();
     }
 
     /**
@@ -236,6 +266,21 @@ public class JobRunner implements SmartLifecycle {
                 .toList();
     }
 
+    private Optional<JobExecution> findLastRun(String jobName, BusinessDate date) {
+        return jdbc.sql("""
+                        SELECT e.job_execution_id
+                        FROM batch.batch_job_execution e
+                        JOIN batch.batch_job_instance i USING (job_instance_id)
+                        JOIN batch.batch_job_execution_params d USING (job_execution_id)
+                        WHERE i.job_name = :job AND d.parameter_name = 'businessDate' AND d.parameter_value = :date
+                        ORDER BY e.job_execution_id DESC LIMIT 1""")
+                .param("job", jobName)
+                .param("date", date.toString())
+                .query(Long.class)
+                .optional()
+                .map(this::require);
+    }
+
     /** Numbers are counted per date and not per job, because the end-of-day job hands its number on to the others. */
     private long nextRerun(BusinessDate date) {
         return jdbc.sql("""
@@ -262,7 +307,7 @@ public class JobRunner implements SmartLifecycle {
             acceptingRuns = false;
             run = latest;
         }
-        if (run == null || run.ended.getCount() == 0) {
+        if (run == null || !run.isRunning()) {
             return;
         }
         log.info("Stopping the running job before shutdown");
@@ -303,6 +348,10 @@ public class JobRunner implements SmartLifecycle {
             });
         }
 
+        private boolean isRunning() {
+            return ended.getCount() > 0;
+        }
+
         private void releaseUnlessStarted() {
             if (!started) {
                 end();
@@ -312,6 +361,8 @@ public class JobRunner implements SmartLifecycle {
         private void end() {
             try {
                 held.release();
+            } catch (DataAccessException e) {
+                log.warn("The lock was lost during the run, probably because the database was restarted", e);
             } finally {
                 ended.countDown();
             }

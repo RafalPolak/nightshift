@@ -1,5 +1,6 @@
 package dev.nightshift.framework.blueprint;
 
+import dev.nightshift.framework.observability.FailureReasons;
 import dev.nightshift.framework.observability.LogContext;
 import dev.nightshift.framework.observability.Summary;
 import dev.nightshift.framework.params.RunContext;
@@ -7,7 +8,9 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobInterruptedException;
+import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
 
@@ -30,17 +33,20 @@ final class LateBoundStep implements Step {
     private final @Nullable String keyLabel;
     private final Binder binder;
     private final FailingSteps failures;
+    private final JobRepository repository;
 
     /** Creates a step that fails in the regular way, with the given cause. */
     interface FailingSteps {
         Step failing(String name, RuntimeException cause);
     }
 
-    LateBoundStep(String name, @Nullable String keyLabel, Binder binder, FailingSteps failures) {
+    LateBoundStep(
+            String name, @Nullable String keyLabel, Binder binder, FailingSteps failures, JobRepository repository) {
         this.name = name;
         this.keyLabel = keyLabel;
         this.binder = binder;
         this.failures = failures;
+        this.repository = repository;
     }
 
     @Override
@@ -53,12 +59,27 @@ final class LateBoundStep implements Step {
         RunContext context = RunContext.of(execution);
         try (LogContext ignored = LogContext.forStep(execution, keyLabel, context.key())) {
             bind(execution, context).execute(execution);
+            if (execution.getStatus().isUnsuccessful()) {
+                recordReason(execution);
+            }
             log.info(
                     "{} {} {} {}",
                     execution.getStepName(),
                     execution.getExitStatus().getExitCode(),
                     Summary.duration(execution.getStartTime(), execution.getEndTime()),
                     Summary.counts(List.of(execution)));
+        }
+    }
+
+    private void recordReason(StepExecution execution) {
+        ExitStatus status = execution.getExitStatus();
+        execution.setExitStatus(new ExitStatus(
+                status.getExitCode(), FailureReasons.of(execution) + "\n" + status.getExitDescription()));
+        try {
+            repository.update(execution);
+        } catch (RuntimeException e) {
+            // The database may be the very reason. It is in the log in any case.
+            log.warn("The reason for the failure could not be saved: {}", e.getMessage());
         }
     }
 

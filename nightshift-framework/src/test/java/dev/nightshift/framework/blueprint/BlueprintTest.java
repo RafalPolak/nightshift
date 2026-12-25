@@ -2,14 +2,26 @@ package dev.nightshift.framework.blueprint;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunContext;
+import dev.nightshift.framework.params.RunParameters;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.batch.core.step.Step;
+import org.springframework.batch.core.step.StepExecution;
 
 class BlueprintTest {
 
@@ -51,5 +63,29 @@ class BlueprintTest {
         assertThatThrownBy(() -> new BatchSettings(1, 0, -1, delay, 1)).hasMessageContaining("maxRetries");
         assertThatThrownBy(() -> new BatchSettings(1, 0, 0, Duration.ofMillis(-1), 1))
                 .hasMessageContaining("retryDelay");
+    }
+
+    /** When the database is gone, neither the reason nor anything else can be saved. */
+    @Test
+    void aReasonThatCannotBeSavedDoesNoFurtherHarm() throws Exception {
+        JobRepository repository = mock();
+        doThrow(new IllegalStateException("no connection")).when(repository).update(any(StepExecution.class));
+        Step lost = mock();
+        doAnswer(call -> {
+                    StepExecution execution = call.getArgument(0);
+                    execution.setStatus(BatchStatus.UNKNOWN);
+                    execution.addFailureException(new IOException("connection reset"));
+                    return null;
+                })
+                .when(lost)
+                .execute(any());
+        JobExecution job =
+                new JobExecution(1, new JobInstance(1, "job"), RunParameters.forDate(CONTEXT.businessDate()));
+        StepExecution execution = new StepExecution(1, "job.step", job);
+
+        new LateBoundStep("job.step", null, (step, run) -> lost, (name, cause) -> lost, repository).execute(execution);
+
+        assertThat(execution.getStatus()).isEqualTo(BatchStatus.UNKNOWN);
+        assertThat(execution.getExitStatus().getExitDescription()).startsWith("IOException: connection reset\n");
     }
 }

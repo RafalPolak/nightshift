@@ -1,6 +1,7 @@
 package dev.nightshift.framework.task;
 
 import dev.nightshift.framework.params.RunContext;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
@@ -22,6 +23,8 @@ import java.util.zip.ZipOutputStream;
  * overwritten. If a run is interrupted while deleting, the next one puts the remaining files into another archive.
  */
 public final class ArchiveTask implements Task {
+
+    private static final int BUFFER_SIZE = 1 << 16;
 
     private final Function<RunContext, Path> source;
     private final Function<RunContext, Path> archive;
@@ -81,7 +84,8 @@ public final class ArchiveTask implements Task {
     }
 
     private static void zip(Path directory, List<Path> files, Path target) throws IOException {
-        try (OutputStream out = Files.newOutputStream(target);
+        // Without a buffer, a zip file is written in tiny pieces, which takes long on network drives and in containers.
+        try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(target), BUFFER_SIZE);
                 ZipOutputStream zip = new ZipOutputStream(out)) {
             for (Path file : files) {
                 zip.putNextEntry(

@@ -43,11 +43,6 @@ public final class TestPlatform {
     public final JobOperator operator;
 
     public TestPlatform(BatchSettings settings) {
-        this(settings, true);
-    }
-
-    /** @param protectedRepository whether jobs may be started at the same time */
-    public TestPlatform(BatchSettings settings, boolean protectedRepository) {
         JdbcTransactionManager transactionManager = new JdbcTransactionManager(DATA_SOURCE);
         sql.execute("TRUNCATE order_line, reject_record, difference, batch_job_instance CASCADE");
         sql.execute("DROP TRIGGER IF EXISTS fail_once ON order_line");
@@ -57,9 +52,7 @@ public final class TestPlatform {
             repositoryFactory.setDataSource(DATA_SOURCE);
             repositoryFactory.setTransactionManager(transactionManager);
             repositoryFactory.afterPropertiesSet();
-            repository = protectedRepository
-                    ? RetryingJobRepository.around(repositoryFactory.getObject())
-                    : repositoryFactory.getObject();
+            repository = RetryingJobRepository.around(repositoryFactory.getObject());
             JobOperatorFactoryBean operatorFactory = new JobOperatorFactoryBean();
             operatorFactory.setJobRepository(repository);
             operatorFactory.setTransactionManager(transactionManager);

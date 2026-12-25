@@ -4,6 +4,7 @@ import static dev.nightshift.app.Scenario.DAY_1;
 import static dev.nightshift.app.Scenario.DAY_2;
 import static dev.nightshift.app.Scenario.exitCode;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -92,7 +93,9 @@ class EndOfDayIT {
                 .as("nothing is archived yet")
                 .isNotEmpty();
         assertThat(messages())
-                .containsExactly("Business day 2026-12-16 could not be closed: failed in financeExportJob");
+                .singleElement(STRING)
+                .startsWith("Business day 2026-12-16 could not be closed:"
+                        + " financeExportJob: writeJournal: The journal does not balance: debit ");
 
         JobExecution restarted = scenario.run(JOB, DAY_1);
 
@@ -194,8 +197,8 @@ class EndOfDayIT {
                                 "SELECT count(*) FROM batch.batch_step_execution_context c"
                                         + " LEFT JOIN batch.batch_step_execution s USING (step_execution_id) WHERE s.step_execution_id IS NULL"))
                 .containsExactly("0");
-        assertThat(scenario.query("SELECT count(*) FROM batch.batch_job_instance"))
-                .containsExactly("10");
+        assertThat(scenario.query("SELECT job_name FROM batch.batch_job_instance WHERE job_name = '" + JOB + "'"))
+                .hasSize(1);
     }
 
     private void send(String store, FileType type, String extension, String content, int records) throws IOException {

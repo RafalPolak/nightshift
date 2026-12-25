@@ -1,6 +1,7 @@
 package dev.nightshift.framework.fault;
 
 import dev.nightshift.framework.io.RawRecord;
+import dev.nightshift.framework.io.RejectedRecordException;
 import dev.nightshift.framework.io.Sourced;
 import dev.nightshift.framework.observability.RejectTally;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -105,7 +106,8 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
         };
     }
 
-    private static String messageOf(Throwable failure) {
+    /** Says what is wrong with a record, without technical details such as the SQL statement. */
+    static String messageOf(Throwable failure) {
         String message = failure instanceof DataIntegrityViolationException violation
                 ? describe(violation)
                 : String.valueOf(failure.getMessage());

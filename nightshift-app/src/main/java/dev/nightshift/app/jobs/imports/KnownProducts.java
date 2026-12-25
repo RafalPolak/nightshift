@@ -1,6 +1,6 @@
 package dev.nightshift.app.jobs.imports;
 
-import dev.nightshift.framework.fault.RejectedRecordException;
+import dev.nightshift.framework.io.RejectedRecordException;
 import java.util.Objects;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;

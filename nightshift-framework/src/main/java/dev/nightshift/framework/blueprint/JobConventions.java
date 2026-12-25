@@ -74,7 +74,11 @@ public final class JobConventions {
     /** Creates a step that is put together when it runs. */
     public Step step(String jobName, String stepName, BiFunction<StepExecution, RunContext, Step> binder) {
         return new LateBoundStep(
-                jobName + "." + StepBlueprint.requireValidName(stepName), null, binder::apply, this::failing);
+                jobName + "." + StepBlueprint.requireValidName(stepName),
+                null,
+                binder::apply,
+                this::failing,
+                platform.jobRepository());
     }
 
     /**
@@ -99,13 +103,7 @@ public final class JobConventions {
                 }
                 return ended(execution.getStepName(), last.getExitStatus());
             }
-            return new StepBuilder(execution.getStepName(), platform.jobRepository())
-                    .job(child)
-                    .operator(operator)
-                    .parametersExtractor((job, stepExecution) ->
-                            stepExecution.getJobExecution().getJobParameters())
-                    .observationRegistry(platform.observations())
-                    .build();
+            return new ChildJobStep(execution.getStepName(), child, operator, platform);
         });
     }
 

@@ -10,7 +10,7 @@ public interface RecordMapper<I, O> {
     /**
      * Returns the mapped record, or null to leave it out on purpose.
      *
-     * @throws dev.nightshift.framework.fault.RejectedRecordException when the record cannot be accepted
+     * @throws dev.nightshift.framework.io.RejectedRecordException when the record cannot be accepted
      */
     @Nullable O map(I input, RunContext context);
 

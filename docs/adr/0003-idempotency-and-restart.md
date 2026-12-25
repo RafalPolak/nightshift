@@ -16,7 +16,8 @@ run a job again without creating duplicates or losing rows. There are two differ
 1. `businessDate`, always passed as a `LocalDate`, identifies a job instance. Spring Batch refuses to run a completed
    instance again, which protects against accidental double processing.
 2. A **restart** uses the same parameters. Completed steps are skipped, and a failed step continues after its last
-   committed chunk.
+   committed chunk. It always concerns the *latest* run of a date, which can be a rerun. An older run that has failed is
+   never continued, because its checkpoints belong to data that has been replaced since.
 3. A **rerun** adds the identifying parameter `rerun`, which creates a new job instance. `endOfDayCloseJob` passes the
    parameter on to its child jobs, and brings archived input files back before it starts them.
 4. Each kind of table has one way of staying correct on a rerun:
@@ -29,7 +30,8 @@ run a job again without creating duplicates or losing rows. There are two differ
 5. The delete runs when an import starts from the beginning, and never when it continues. The mark that it is done is
    saved with the first committed chunk. Each input file has its own mark.
 6. The mark contains the sha256 of the input file. A restart is refused when the file has changed, because continuing
-   in the middle of a different file would mix the two.
+   in the middle of a different file would mix the two. Files of stores must also have the sha256 that the intake has
+   approved, so a corrected file always needs a rerun.
 7. Jobs have no `JobParametersIncrementer`, and identifying parameters other than these two are refused.
 8. `ops.file_registry` stores the sha256 of every accepted file. A sales file that arrives twice is recognised by its
    content and ignored. This works for sales only, whose transaction ids never repeat: a store that stays closed for two

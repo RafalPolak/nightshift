@@ -9,13 +9,13 @@ import dev.nightshift.framework.io.FileSource;
 import dev.nightshift.framework.io.InputFile;
 import dev.nightshift.framework.params.BusinessDate;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
-/** Finds the store files the intake has approved. Files that nobody has checked are never imported. */
+/** Finds the store files the intake has approved. Files and contents that nobody has checked are never imported. */
 @Component
 class RegisteredFiles {
 
@@ -35,18 +35,21 @@ class RegisteredFiles {
 
     private List<InputFile> find(FileType type, BusinessDate date) {
         // Processed files are included, so that an import can be repeated on its own.
-        Set<String> approved = new HashSet<>(jdbc.sql("""
-                        SELECT file_name FROM ops.file_registry
+        Map<String, String> approved = jdbc
+                .sql("""
+                        SELECT file_name, sha256 FROM ops.file_registry
                         WHERE business_date = :date AND file_type = :type AND status IN ('VALID', 'PROCESSED')""")
                 .param("date", date.value())
                 .param("type", type.name())
-                .query(String.class)
-                .list());
+                .query((row, index) -> Map.entry(row.getString("file_name"), row.getString("sha256")))
+                .list()
+                .stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         List<InputFile> files = new ArrayList<>();
         for (Store store : stores.findActive()) {
             for (ExpectedFile file : ExpectedFile.of(store, date, inbox)) {
-                if (file.type() == type && approved.contains(file.name())) {
-                    files.add(new InputFile(store.storeId(), file.path(), file.format()));
+                if (file.type() == type && approved.containsKey(file.name())) {
+                    files.add(new InputFile(store.storeId(), file.path(), file.format(), approved.get(file.name())));
                 }
             }
         }

@@ -5,13 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.nightshift.framework.TestPlatform;
-import dev.nightshift.framework.fault.RejectedRecordException;
+import dev.nightshift.framework.io.Checksums;
 import dev.nightshift.framework.io.FileFormat;
 import dev.nightshift.framework.io.FileSource;
 import dev.nightshift.framework.io.InputFile;
+import dev.nightshift.framework.io.RejectedRecordException;
 import dev.nightshift.framework.io.TableWrite;
 import dev.nightshift.framework.io.TableWrite.Match;
 import dev.nightshift.framework.io.Width;
+import dev.nightshift.framework.observability.FailureReasons;
 import dev.nightshift.framework.params.RunParameters;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -205,7 +207,28 @@ class FileImportIT {
         JobExecution execution = platform.run(job(FileFormat.csv(), file, MAPPER));
 
         assertThat(execution.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(execution)).startsWith("load: More than 2 records are unusable, the last one");
         assertThat(platform.count("order_line")).isEqualTo(2);
+    }
+
+    @Test
+    void importsOnlyTheContentThatWasApproved() throws Exception {
+        Path file = write("a.csv", HEADER + "A1,1,1,OPEN\n");
+        InputFile approved = new InputFile("a", file, FileFormat.csv(), Checksums.sha256(file));
+        Job job = platform.job(new JobBlueprint(
+                "importJob",
+                "",
+                FileImportStep.of("load", OrderInput.class, date -> List.of(approved), MAPPER, TARGET)));
+        write("a.csv", HEADER + "B1,1,1,OPEN\n");
+
+        JobExecution refused = platform.run(job);
+        assertThat(refused.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(refused)).startsWith("load: a.csv has changed since it was approved.");
+        assertThat(platform.count("order_line")).isZero();
+        write("a.csv", HEADER + "A1,1,1,OPEN\n");
+
+        assertThat(platform.run(job).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(platform.count("order_line")).isEqualTo(1);
     }
 
     @Test
@@ -318,6 +341,7 @@ class FileImportIT {
 
         JobExecution failed = platform.run(job);
         assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(failed)).isEqualTo("load: b: simulated defect");
         assertThat(platform.count("order_line")).isEqualTo(5);
         broken.set(false);
         JobExecution restarted = platform.run(job);

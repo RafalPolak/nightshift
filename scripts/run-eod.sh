@@ -34,5 +34,8 @@ done
 
 status="$(field status <<<"$current")"
 echo "Job: $status, $(field result <<<"$current")"
+# The reasons of the steps that have failed.
+curl -sS "$api/executions/$id" | { grep -oE '"name":"[^"]*"[^{}]*"problem":"([^"\\]|\\.)*"' || true; } \
+  | sed -E 's/^"name":"([^"]*)".*"problem":"(.*)"$/  \1: \2/; s/\\"/"/g'
 echo "Business day $date: $(curl -sS "$api/business-days?limit=400" | tr '{' '\n' | grep "\"$date\"" | field status)"
 [ "$status" = "COMPLETED" ]

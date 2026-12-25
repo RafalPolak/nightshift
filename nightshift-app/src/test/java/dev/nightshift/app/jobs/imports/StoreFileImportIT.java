@@ -11,6 +11,7 @@ import dev.nightshift.app.files.FileType;
 import dev.nightshift.app.files.JsonDocuments;
 import dev.nightshift.app.files.Manifest;
 import dev.nightshift.framework.io.Checksums;
+import dev.nightshift.framework.observability.FailureReasons;
 import dev.nightshift.framework.params.BusinessDate;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -177,6 +178,19 @@ class StoreFileImportIT {
                 .containsExactly("0001", "0002", "0004", "0005", "0006");
         assertThat(scenario.query("SELECT DISTINCT status FROM ops.file_registry WHERE file_type = 'SALES'"))
                 .containsExactly("VALID");
+    }
+
+    @Test
+    void aFileThatWasReplacedAfterItsCheckIsNotImported() throws Exception {
+        rewriteSales("0003", DAY_1, lines -> lines.subList(0, 300));
+
+        JobExecution execution = scenario.run("salesImportJob", DAY_1);
+
+        assertThat(execution.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(execution))
+                .startsWith("load: 0003: SALES_0003_20261216.csv has changed since it was approved.");
+        assertThat(scenario.query("SELECT DISTINCT store_id FROM staging.sales_line ORDER BY 1"))
+                .containsExactly("0001", "0002", "0004", "0005", "0006");
     }
 
     private interface Change {

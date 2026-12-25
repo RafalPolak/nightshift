@@ -13,7 +13,7 @@ import dev.nightshift.app.domain.TaxCode;
 import dev.nightshift.app.domain.TenderType;
 import dev.nightshift.app.domain.TxnType;
 import dev.nightshift.app.files.SalesInput;
-import dev.nightshift.framework.fault.RejectedRecordException;
+import dev.nightshift.framework.io.RejectedRecordException;
 import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunContext;
 import java.math.BigDecimal;

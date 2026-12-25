@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.nightshift.framework.fault.RejectedRecordException;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;

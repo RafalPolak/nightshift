@@ -44,7 +44,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * Job 2: checks which stores have delivered, and whether their files are complete and unchanged.
  *
  * <pre>
- * prepare → inspectStores → publishReport → enough usable files? → yes: completed | no: failed
+ * prepare → inspectStores → publishReport → enough usable files? → yes: completed | no: refuseDelivery (fails)
  * </pre>
  *
  * <p>All steps run again on a restart. The usual reason for a restart is that further files have arrived, so earlier
@@ -83,6 +83,8 @@ class StoreFileIntakeJobConfig {
                 (execution, run) -> inspectStores(execution, run, jobRepository, transactionManager)));
         Step publishReport = JobConventions.repeatable(
                 jobs.step(JOB, new TaskStep("publishReport", run -> publishReport(run, inbox, outbox))));
+        Step refuseDelivery =
+                jobs.step(JOB, new TaskStep("refuseDelivery", run -> refuseDelivery(run, properties.intake())));
         JobExecutionDecider decider = new CompletenessDecider(properties.intake());
 
         return conventions
@@ -95,7 +97,7 @@ class StoreFileIntakeJobConfig {
                 .on(JobConventions.ANY_COMPLETED)
                 .to(decider)
                 .on(INSUFFICIENT)
-                .fail()
+                .to(refuseDelivery)
                 .from(decider)
                 .on("*")
                 .end()
@@ -175,6 +177,17 @@ class StoreFileIntakeJobConfig {
         }
     }
 
+    /** A step of its own, because a decider can end a job but not say why. */
+    private long refuseDelivery(RunContext run, NightshiftProperties.Intake settings) {
+        throw new IllegalStateException("The delivery is not sufficient, "
+                + repository.completeness(run.businessDate()).figures() + " but "
+                + settings.minimumCompleteness()
+                        .movePointRight(2)
+                        .stripTrailingZeros()
+                        .toPlainString()
+                + " percent are required. Start the job again when more files have arrived.");
+    }
+
     /** Decides whether there is enough to go on with. The rest of the day then runs without the missing files. */
     private final class CompletenessDecider implements JobExecutionDecider {
 
@@ -191,23 +204,13 @@ class StoreFileIntakeJobConfig {
             if (completeness.isComplete()) {
                 return new FlowExecutionStatus("COMPLETE");
             }
-            String figures = completeness.validFiles() + " of " + completeness.expectedFiles() + " files are usable";
             if (completeness.ratio().compareTo(settings.minimumCompleteness()) >= 0) {
                 log.warn(
                         "The delivery for {} is incomplete, {}. The day is processed without the others.",
                         date,
-                        figures);
+                        completeness.figures());
                 return new FlowExecutionStatus("PARTIAL");
             }
-            log.error(
-                    "The delivery for {} is not sufficient, {} but {} percent are required."
-                            + " Restart the job when more files have arrived.",
-                    date,
-                    figures,
-                    settings.minimumCompleteness()
-                            .movePointRight(2)
-                            .stripTrailingZeros()
-                            .toPlainString());
             return new FlowExecutionStatus(INSUFFICIENT);
         }
     }

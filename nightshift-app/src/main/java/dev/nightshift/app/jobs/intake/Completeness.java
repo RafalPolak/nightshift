@@ -13,6 +13,10 @@ record Completeness(int expectedFiles, int validFiles) {
                 : BigDecimal.valueOf(validFiles).divide(BigDecimal.valueOf(expectedFiles), 4, RoundingMode.DOWN);
     }
 
+    String figures() {
+        return validFiles + " of " + expectedFiles + " files are usable";
+    }
+
     boolean isComplete() {
         return expectedFiles > 0 && validFiles == expectedFiles;
     }

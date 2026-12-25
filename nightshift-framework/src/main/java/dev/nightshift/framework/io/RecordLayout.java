@@ -1,6 +1,5 @@
 package dev.nightshift.framework.io;
 
-import dev.nightshift.framework.fault.RejectedRecordException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;

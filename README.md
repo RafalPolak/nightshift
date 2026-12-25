@@ -3,8 +3,8 @@
 A retail end-of-day batch platform built with Spring Batch. Stores send their sales, inventory and tender files after
 closing. Nightshift validates them, reconciles them, loads them into one central database and closes the business day.
 
-> **Status:** phases 0 to 7 of 8 are done: all ten jobs, a REST API, a nightly schedule, a command line, Docker images and
-> monitoring. The last phase completes the documentation, see the [implementation plan](docs/PLAN.md).
+Start with the [architecture](docs/architecture.md) to see how it works, with the [runbook](docs/runbook.md) to operate it,
+or with [how to add a job](docs/jobs.md#add-a-job-of-your-own).
 
 ## Try it
 
@@ -160,11 +160,18 @@ these files, so they always match the code.
 
 ## Documentation
 
-- [Implementation plan](docs/PLAN.md)
-- [ADR-0001: Declare jobs through generic step blueprints](docs/adr/0001-generic-step-blueprints.md)
-- [ADR-0002: One database and one transaction manager](docs/adr/0002-single-database-and-transaction-manager.md)
-- [ADR-0003: Idempotency, restart and rerun](docs/adr/0003-idempotency-and-restart.md)
-- [ADR-0004: One job at a time, guarded by the database](docs/adr/0004-one-job-at-a-time.md)
+| Document | Content |
+|---|---|
+| [Architecture](docs/architecture.md) | How it is built, and why nothing is lost or counted twice |
+| [Jobs](docs/jobs.md) | What each job reads, writes and checks, and how to add one |
+| [Runbook](docs/runbook.md) | What to do when a day is not closed, a file is late or a computer crashes |
+| [Example data](sample-data/README.md) | The sample files and their planted defects, and how to create larger ones |
+| [Plan](docs/PLAN.md) | The original plan with all details |
+
+Decisions: [generic step blueprints](docs/adr/0001-generic-step-blueprints.md),
+[one database](docs/adr/0002-single-database-and-transaction-manager.md),
+[idempotency and restart](docs/adr/0003-idempotency-and-restart.md),
+[one job at a time](docs/adr/0004-one-job-at-a-time.md).
 
 ## Troubleshooting
 

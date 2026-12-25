@@ -1,11 +1,13 @@
 package dev.nightshift.app.ops;
 
+import dev.nightshift.framework.observability.FailureReasons;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -31,7 +33,7 @@ public class ExecutionQueries {
             @Nullable Instant startedAt,
             @Nullable Instant endedAt) {}
 
-    /** @param problem root cause when the step has failed */
+    /** @param problem why the step has failed */
     public record Step(
             String name,
             String status,
@@ -43,6 +45,8 @@ public class ExecutionQueries {
             long filtered,
             long skipped,
             @Nullable String problem) {}
+
+    private static final Set<String> FAILURES = Set.of("FAILED", "UNKNOWN");
 
     private static final String SELECT = """
             SELECT e.job_execution_id, i.job_name, d.parameter_value AS business_date, r.parameter_value AS rerun,
@@ -124,19 +128,7 @@ public class ExecutionQueries {
                 row.getLong("write_count"),
                 row.getLong("filter_count"),
                 row.getLong("skip_count"),
-                status.equals("FAILED") ? rootCause(row.getString("exit_message")) : null);
-    }
-
-    /** Spring Batch keeps the beginning of the stack trace. Its last cause says the most in a single line. */
-    static @Nullable String rootCause(@Nullable String stackTrace) {
-        if (stackTrace == null || stackTrace.isBlank()) {
-            return null;
-        }
-        String marker = "Caused by: ";
-        int cause = stackTrace.lastIndexOf(marker);
-        String line =
-                stackTrace.substring(cause < 0 ? 0 : cause + marker.length()).strip();
-        return line.lines().findFirst().orElse(line);
+                FAILURES.contains(status) ? FailureReasons.recordedIn(row.getString("exit_message")) : null);
     }
 
     /** Spring Batch records local times of the server without a time zone. */

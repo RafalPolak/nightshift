@@ -2,21 +2,32 @@ package dev.nightshift.framework.fault;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import dev.nightshift.framework.io.RawRecord;
+import dev.nightshift.framework.io.RejectedRecordException;
 import dev.nightshift.framework.io.Sourced;
 import dev.nightshift.framework.observability.RejectTally;
 import dev.nightshift.framework.params.BusinessDate;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.batch.core.step.skip.SkipLimitExceededException;
+import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.job.parameters.JobParameters;
+import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.TransientDataAccessResourceException;
@@ -60,7 +71,12 @@ class FaultTest {
         assertThat(policy.shouldSkip(new IllegalStateException(), 0)).isFalse();
         assertThat(policy.shouldSkip(new TransientDataAccessResourceException("x"), 0))
                 .isFalse();
-        assertThatThrownBy(() -> policy.shouldSkip(bad, 2)).isInstanceOf(SkipLimitExceededException.class);
+        assertThatThrownBy(() -> policy.shouldSkip(bad, 2))
+                .hasMessage("More than 2 records are unusable, the last one because: x")
+                .hasNoCause();
+        assertThatThrownBy(() -> policy.shouldSkip(
+                        new DuplicateKeyException("SQL [INSERT ...]", new SQLException("duplicate\nKey: id=1")), 2))
+                .hasMessage("More than 2 records are unusable, the last one because: duplicate; id=1");
     }
 
     @Test
@@ -138,5 +154,23 @@ class FaultTest {
                         })
                         .write(Chunk.of("a")))
                 .isSameAs(unchecked);
+    }
+
+    /** Only what runs in a transaction of its own may be repeated. */
+    @Test
+    void repeatsWhatPostgresRefusesWhenJobsStartAtTheSameTime() {
+        JobRepository repository = mock();
+        JobParameters parameters = new JobParameters();
+        JobExecution last = new JobExecution(1, new JobInstance(1, "job"), parameters);
+        CannotAcquireLockException refused = new CannotAcquireLockException("could not serialize access");
+        when(repository.getLastJobExecution("job", parameters))
+                .thenThrow(refused, refused)
+                .thenReturn(last);
+        doThrow(refused).when(repository).update(last);
+        JobRepository retrying = RetryingJobRepository.around(repository);
+
+        assertThat(retrying.getLastJobExecution("job", parameters)).isSameAs(last);
+        assertThatThrownBy(() -> retrying.update(last)).isSameAs(refused);
+        verify(repository, times(1)).update(last);
     }
 }

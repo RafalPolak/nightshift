@@ -1,6 +1,5 @@
 package dev.nightshift.framework.io;
 
-import dev.nightshift.framework.fault.RejectedRecordException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;

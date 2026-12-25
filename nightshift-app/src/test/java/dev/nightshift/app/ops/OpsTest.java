@@ -76,17 +76,4 @@ class OpsTest {
         assertThat(JobCommand.handles("run")).isTrue();
         assertThat(JobCommand.handles("restart", "1")).isTrue();
     }
-
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "null",
-            value = {
-                "null, null",
-                "'', null",
-                "a.B: one, a.B: one",
-                "'a.B: one\n\tat x\nCaused by: c.D: two\n\tat y\nCaused by: e.F: three\n\tat z', e.F: three",
-            })
-    void theLastCauseOfAStackTraceIsTheProblem(String stackTrace, String expected) {
-        assertThat(ExecutionQueries.rootCause(stackTrace)).isEqualTo(expected);
-    }
 }

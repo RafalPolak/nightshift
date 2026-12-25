@@ -19,7 +19,9 @@ continue it.
 2. The guard is an **advisory lock of PostgreSQL**, held by a connection that stays open while the job runs. When the
    process dies, the connection closes and the lock is free.
 3. Whoever holds the lock knows that nothing else is running. Executions that are still recorded as running have
-   therefore been interrupted. They are marked as failed before the next job starts, and can be continued.
+   therefore been interrupted. They are marked as failed before the next job starts, and can be continued. The same
+   happens to runs in the status `UNKNOWN`. Spring Batch gives it to a run that loses its database, and then refuses to
+   continue it because data and checkpoint might not match. Here they are committed together (ADR-0002), so they do.
 4. Stopping a job marks all running executions as `STOPPING` in one statement. They end at their next checkpoint.
    `JobOperator.stop` is not used: it writes back a copy it has read earlier, which turns a job that completes at the same
    moment into a stopped one, and it records jobs as stopped while they are still running.
@@ -34,6 +36,10 @@ continue it.
   several times a night.
 - The lock needs one connection of the pool for as long as a job runs.
 - Jobs started without `JobRunner`, for example directly with a `JobOperator`, are not covered.
+- A restart of the database frees the lock while a job may still be running. The process that runs the job does not start
+  another one until it has ended. A second process could.
+- An outage of the database during the imports was tried as well, for 3 and for 40 seconds. The next start completed the
+  day, with every sales line exactly once.
 
 ## Alternatives considered
 

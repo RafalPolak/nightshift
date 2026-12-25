@@ -1,6 +1,6 @@
 package dev.nightshift.framework.fault;
 
-import org.springframework.batch.core.step.skip.SkipLimitExceededException;
+import dev.nightshift.framework.io.RejectedRecordException;
 import org.springframework.batch.core.step.skip.SkipPolicy;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -23,7 +23,8 @@ public final class RejectSkipPolicy implements SkipPolicy {
             return false;
         }
         if (skipCount >= limit) {
-            throw new SkipLimitExceededException(limit, failure);
+            throw new IllegalStateException("More than " + limit + " records are unusable, the last one because: "
+                    + RejectCollector.messageOf(failure));
         }
         return true;
     }

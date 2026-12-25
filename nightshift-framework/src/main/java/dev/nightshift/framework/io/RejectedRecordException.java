@@ -1,6 +1,7 @@
-package dev.nightshift.framework.fault;
+package dev.nightshift.framework.io;
 
-/** Thrown when one input record cannot be accepted. The record is set aside and the import goes on. */
+/** Thrown when one input record cannot be accepted. The record is set aside and the import dev.nightshift.framework.io.RejectedRecordException;
+ * import goes on. */
 public class RejectedRecordException extends RuntimeException {
 
     private final String reason;

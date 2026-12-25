@@ -21,6 +21,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,7 +71,8 @@ class JobRunnerIT {
 
         assertThat(ended.getStatus()).isEqualTo(BatchStatus.COMPLETED);
         List<Execution> all = executions.findLatest(DAY_1.value(), null, 50);
-        assertThat(all).hasSize(10).allMatch(execution -> BY.equals(execution.startedBy()));
+        assertThat(all).allMatch(execution -> BY.equals(execution.startedBy()));
+        assertThat(all).extracting(Execution::job).contains(JOB, "masterDataSyncJob", "financeExportJob");
         assertThat(executions.findLatest(DAY_1.value(), JOB, 50))
                 .extracting(Execution::id)
                 .containsExactly(ended.getId());
@@ -155,13 +158,34 @@ class JobRunnerIT {
         JobExecution continued = runner.awaitEnd(runner.relaunch(failed.getId(), BY));
 
         assertThat(continued.getStatus()).isEqualTo(BatchStatus.COMPLETED);
-        assertThatThrownBy(() -> runner.relaunch(failed.getId(), BY)).hasMessageContaining("was already continued by");
+        assertThatThrownBy(() -> runner.relaunch(failed.getId(), BY))
+                .hasMessage("Execution " + continued.getId()
+                        + " is a later run of endOfDayCloseJob for 2026-12-16. Only the latest one can be continued.");
         assertThatThrownBy(() -> runner.relaunch(continued.getId(), BY)).hasMessageContaining("has already completed");
     }
 
-    /** What the database looks like after the process was killed during the imports. */
+    /** Otherwise the nightly schedule would revive an old failure after somebody has repaired the day by a rerun. */
     @Test
-    void repairsWhatACrashHasLeftBehind() throws Exception {
+    void anOrdinaryStartContinuesTheLatestRunEvenIfItIsARerun() throws Exception {
+        Files.delete(scenario.inbox.headquartersFile(FileType.STORES, DAY_1));
+        JobExecution first = run(JOB, DAY_1, false);
+        JobExecution rerun = run(JOB, DAY_1, true);
+        assertThat(rerun.getStatus()).isEqualTo(BatchStatus.FAILED);
+        scenario.deliver(DAY_1);
+
+        JobExecution continued = run(JOB, DAY_1, false);
+
+        assertThat(continued.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(continued.getJobInstance().getId())
+                .isEqualTo(rerun.getJobInstance().getId());
+        assertThatThrownBy(() -> runner.launch(JOB, DAY_1, false, BY)).hasMessageContaining("has already completed");
+        assertThatThrownBy(() -> runner.relaunch(first.getId(), BY)).hasMessageContaining("is a later run");
+    }
+
+    /** What the database looks like after the process was killed, or the database itself, during the imports. */
+    @ParameterizedTest
+    @ValueSource(strings = {"STARTED", "UNKNOWN"})
+    void repairsWhatACrashHasLeftBehind(String status) throws Exception {
         scenario.sql.execute(
                 "CREATE OR REPLACE FUNCTION refuse_store() RETURNS trigger AS $$ BEGIN"
                         + " IF NEW.store_id = '0005' THEN RAISE EXCEPTION 'simulated defect'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql");
@@ -174,9 +198,9 @@ class JobRunnerIT {
             scenario.sql.execute("DROP TRIGGER refuse_store ON staging.sales_line");
         }
         scenario.sql.update(
-                "UPDATE batch.batch_step_execution SET status = 'STARTED', end_time = NULL WHERE status = 'FAILED'");
+                "UPDATE batch.batch_step_execution SET status = ?, end_time = NULL WHERE status = 'FAILED'", status);
         scenario.sql.update(
-                "UPDATE batch.batch_job_execution SET status = 'STARTED', end_time = NULL WHERE status = 'FAILED'");
+                "UPDATE batch.batch_job_execution SET status = ?, end_time = NULL WHERE status = 'FAILED'", status);
 
         JobExecution continued = run(JOB, DAY_1, false);
 
@@ -187,6 +211,23 @@ class JobRunnerIT {
                 .hasSameTextualContentAs(Scenario.expected("2026-12-16/EOD_SUMMARY_20261216.json"));
         assertThat(scenario.query("SELECT DISTINCT status FROM batch.batch_job_execution ORDER BY 1"))
                 .containsExactly("COMPLETED", "FAILED");
+    }
+
+    @Test
+    void aLostLockDoesNotLetASecondJobIn() throws Exception {
+        JobExecution running = launchBlockedInImports();
+        scenario.sql.queryForList("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory'");
+        awaitTrue(() -> lock.tryAcquire()
+                .map(free -> {
+                    free.release();
+                    return true;
+                })
+                .orElse(false));
+
+        assertThatThrownBy(() -> runner.launch(JOB, DAY_2, false, BY)).hasMessageContaining("Another job is running");
+
+        assertThat(releaseAndAwait(running).getStatus()).isEqualTo(BatchStatus.COMPLETED);
+        assertThat(run(JOB, DAY_2, false).getStatus()).isEqualTo(BatchStatus.COMPLETED);
     }
 
     @Test

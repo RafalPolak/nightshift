@@ -9,9 +9,11 @@ import ch.qos.logback.core.read.ListAppender;
 import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunParameters;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.file.NoSuchFileException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
 import org.springframework.batch.core.step.StepExecution;
+import org.springframework.batch.infrastructure.item.ItemStreamException;
 
 class ObservabilityTest {
 
@@ -116,8 +119,47 @@ class ObservabilityTest {
             assertThat(event.getLevel()).isEqualTo(Level.ERROR);
             assertThat(event.getFormattedMessage())
                     .startsWith("importJob FAILED [exec=1 date=2026-12-17] - read=0")
-                    .contains("same parameters");
+                    .contains("see the log for the reason", "same parameters");
         });
+    }
+
+    private static void fail(StepExecution step, @Nullable Throwable cause) {
+        step.setStatus(BatchStatus.FAILED);
+        if (cause != null) {
+            step.addFailureException(cause);
+        }
+        step.setExitStatus(new ExitStatus("FAILED", FailureReasons.of(step) + "\nat some.Class"));
+    }
+
+    @Test
+    void namesTheReasonsOfAllFailedSteps() {
+        JobExecution job = job(1, "importJob", BatchStatus.FAILED);
+        step(job, "importJob.fine", "COMPLETED", 1, 0);
+        fail(step(job, "importJob.second", "", 1, 0), new IllegalStateException("explained\nin two lines"));
+        fail(
+                step(job, "importJob.first", "", 1, 0),
+                new IllegalStateException("outer", new NoSuchFileException("a.csv")));
+        fail(step(job, "importJob.third", "", 1, 0), new NullPointerException());
+        fail(step(job, "importJob.group", "", 1, 0), null);
+
+        outcome.afterJob(job);
+
+        assertThat(logged.list.getFirst().getFormattedMessage())
+                .contains(
+                        " - first: NoSuchFileException: a.csv; second: explained; third: NullPointerException - start");
+    }
+
+    @Test
+    void aStepWithPartitionsNamesTheirReasonsButNotAllOfThem() {
+        JobExecution job = job(1, "importJob", BatchStatus.FAILED);
+        StepExecution load = step(job, "importJob.load", "", 5, 0);
+        step(job, "importJob.load:0", "COMPLETED", 1, 0);
+        for (int store = 5; store > 0; store--) {
+            fail(step(job, "importJob.load:" + store, "", 1, 0), new ItemStreamException("bad file"));
+        }
+        fail(load, new IllegalStateException("a partition has failed"));
+
+        assertThat(FailureReasons.of(job)).isEqualTo("load: 1: bad file; 2: bad file; 3: bad file; and 2 more");
     }
 
     @Test

@@ -5,7 +5,6 @@ import dev.nightshift.framework.fault.RejectSink;
 import dev.nightshift.framework.fault.RejectSkipPolicy;
 import dev.nightshift.framework.fault.SavepointItemWriter;
 import dev.nightshift.framework.io.AtomicFileItemWriter;
-import dev.nightshift.framework.io.Checksums;
 import dev.nightshift.framework.io.ControlTotals;
 import dev.nightshift.framework.io.InputFile;
 import dev.nightshift.framework.io.RawRecord;
@@ -78,7 +77,8 @@ final class StepAssembler {
                 name,
                 step.partitionLabel(),
                 (execution, context) -> importFile(jobName, step, fileOf(step, context), execution, context),
-                conventions::failing);
+                conventions::failing,
+                platform.jobRepository());
         return conventions.step(jobName, step.name(), (execution, context) -> {
             List<InputFile> files = find(step, context.businessDate());
             return files.isEmpty()
@@ -135,7 +135,7 @@ final class StepAssembler {
                 conventions.rejects(),
                 platform.meters());
         FirstStart firstStart = new FirstStart(
-                () -> Checksums.sha256(file.path()),
+                file::checkedSha256,
                 () -> inTransaction(() -> {
                     step.target().clear(platform.jdbc(), context);
                     platform.rejectSink().clear(scope);

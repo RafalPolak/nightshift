@@ -21,9 +21,6 @@ import org.springframework.batch.core.step.StepExecution;
  */
 public final class JobOutcomeListener implements JobExecutionListener {
 
-    /** Separates a partition's key from the step name. Partitions are already included in their step's counts. */
-    private static final String PARTITION_SEPARATOR = ":";
-
     private static final Logger log = LoggerFactory.getLogger(JobOutcomeListener.class);
 
     private final RejectTally rejects;
@@ -37,8 +34,9 @@ public final class JobOutcomeListener implements JobExecutionListener {
     @Override
     public void afterJob(JobExecution execution) {
         String job = execution.getJobInstance().getJobName();
+        // Partitions are already included in the counts of their step.
         List<StepExecution> steps = execution.getStepExecutions().stream()
-                .filter(step -> !step.getStepName().contains(PARTITION_SEPARATOR))
+                .filter(step -> !step.getStepName().contains(StepNames.PARTITION_SEPARATOR))
                 .toList();
 
         if (execution.getStatus() == BatchStatus.COMPLETED && !steps.isEmpty()) {
@@ -60,7 +58,10 @@ public final class JobOutcomeListener implements JobExecutionListener {
         } else if (execution.getStatus() == BatchStatus.STOPPED) {
             log.warn("{} - start the job again with the same parameters to continue", line);
         } else {
-            log.error("{} - start the job again with the same parameters to continue from the last checkpoint", line);
+            log.error(
+                    "{} - {} - start the job again with the same parameters to continue from the last checkpoint",
+                    line,
+                    FailureReasons.of(execution));
         }
     }
 

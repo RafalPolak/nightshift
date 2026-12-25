@@ -11,6 +11,7 @@ import dev.nightshift.app.files.FileType;
 import dev.nightshift.app.files.JsonDocuments;
 import dev.nightshift.app.files.Manifest;
 import dev.nightshift.framework.io.Checksums;
+import dev.nightshift.framework.observability.FailureReasons;
 import dev.nightshift.framework.params.BusinessDate;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -89,6 +90,10 @@ class IntakeIT {
         JobExecution failed = scenario.run(JOB, DAY_1);
 
         assertThat(failed.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(failed))
+                .isEqualTo(
+                        "refuseDelivery: The delivery is not sufficient, 12 of 18 files are usable but 80 percent are"
+                                + " required. Start the job again when more files have arrived.");
         assertThat(scenario.filesIn(scenario.data.resolve("outbox")))
                 .as("the report is most useful when the delivery is not sufficient")
                 .containsExactly("2026-12-16/INTAKE_20261216.json");

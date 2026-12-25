@@ -1,8 +1,8 @@
 package dev.nightshift.framework.blueprint;
 
-import dev.nightshift.framework.fault.RejectedRecordException;
 import dev.nightshift.framework.io.RawRecord;
 import dev.nightshift.framework.io.RecordLayout;
+import dev.nightshift.framework.io.RejectedRecordException;
 import dev.nightshift.framework.io.Sourced;
 import dev.nightshift.framework.params.RunContext;
 import jakarta.validation.ConstraintViolation;

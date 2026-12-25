@@ -42,7 +42,8 @@ docker compose run --rm -T nightshift run endOfDayCloseJob 2026-12-17 >/dev/null
 [ $code -eq 2 ] || { echo "Expected exit code 2 but got $code" >&2; exit 1; }
 
 echo "== Metrics and logs"
-curl -sSf "http://127.0.0.1:$NIGHTSHIFT_PORT/actuator/prometheus" | grep -q '^spring_batch_job_seconds_count'
-docker compose logs --no-log-prefix nightshift | grep -q '"storeId":"0003"'
+# Not "grep -q": it stops reading at the first match, and then the command before it can fail.
+curl -sSf "http://127.0.0.1:$NIGHTSHIFT_PORT/actuator/prometheus" | grep '^spring_batch_job_seconds_count' >/dev/null
+docker compose logs --no-log-prefix nightshift | grep '"storeId":"0003"' >/dev/null
 
 echo "PASSED"

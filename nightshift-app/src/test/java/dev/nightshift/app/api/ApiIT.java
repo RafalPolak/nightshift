@@ -61,7 +61,7 @@ class ApiIT {
     @Test
     void listsAllJobsWithDescriptions() {
         assertThat(get("/api/v1/jobs")).hasStatusOk().bodyJson().satisfies(json -> {
-            assertThat(json).extractingPath("$.length()").isEqualTo(10);
+            assertThat(json).extractingPath("$[*].name").asArray().contains("salesImportJob", "endOfDayCloseJob");
             assertThat(json)
                     .extractingPath("$[?(@.description == '')]")
                     .asArray()

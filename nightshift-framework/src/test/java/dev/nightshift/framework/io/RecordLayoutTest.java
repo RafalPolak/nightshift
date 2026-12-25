@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.nightshift.framework.fault.RejectedRecordException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
