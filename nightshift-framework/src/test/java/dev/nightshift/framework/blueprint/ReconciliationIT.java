@@ -22,6 +22,7 @@ import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.step.StepExecution;
 
+/** Two queries compared by the generic step, with restarts and reruns. */
 class ReconciliationIT {
 
     enum Kind {

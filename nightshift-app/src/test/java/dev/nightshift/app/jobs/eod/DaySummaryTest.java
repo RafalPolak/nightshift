@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+/** When a day counts as exceptional, and the document for people. */
 class DaySummaryTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 12, 17);

@@ -32,6 +32,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class ReconciliationJobs {
 
+    /** What each register should have taken in, by means of payment. */
     private static final String SALES = """
             SELECT store_id, register_id, tender_type, sum(gross_amount) AS amount
             FROM staging.sales_line
@@ -39,6 +40,7 @@ class ReconciliationJobs {
             GROUP BY store_id, register_id, tender_type
             ORDER BY store_id, register_id, tender_type""";
 
+    /** What each register has reported. The keys and their order must be the same as above. */
     private static final String TAKINGS = """
             SELECT store_id, register_id, tender_type, amount
             FROM staging.tender
@@ -59,6 +61,7 @@ class ReconciliationJobs {
             WHERE store_id IN (SELECT store_id FROM ops.comparable_store WHERE business_date = :businessDate)
             ORDER BY store_id, sku""";
 
+    /** What was counted, with everything that has changed the stock apart from sales. */
     private static final String COUNTS = """
             SELECT store_id, sku, c.counted_qty, c.received_qty, c.adjustment_qty, p.unit_cost
             FROM staging.inventory_count c
@@ -67,6 +70,7 @@ class ReconciliationJobs {
               AND store_id IN (SELECT store_id FROM ops.comparable_store WHERE business_date = :businessDate)
             ORDER BY store_id, sku""";
 
+    /** All stores of the day. Together with the next query, it finds those that cannot be compared. */
     private static final String EXPECTED_STORES =
             "SELECT store_id FROM ops.store_day_status WHERE business_date = :businessDate ORDER BY store_id";
 
@@ -124,6 +128,9 @@ class ReconciliationJobs {
                 report(ReconType.INVENTORY)));
     }
 
+    /**
+     * Always writes a file. If there are no findings, it contains only the header, which says more than a missing file.
+     */
     private ExportStep<ReportLine> report(ReconType type) {
         return ExportStep.of(
                 "publishReport",

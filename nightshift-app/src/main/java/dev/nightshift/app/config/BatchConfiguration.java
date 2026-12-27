@@ -41,11 +41,13 @@ class BatchConfiguration {
      */
     static final int CONNECTIONS_BESIDE_PARTITIONS = 5;
 
+    /** A bean, so that tests can decide what time it is. */
     @Bean
     Clock clock() {
         return Clock.systemUTC();
     }
 
+    /** Caches in memory without an expiry date. Each user of a cache explains why that is right for its content. */
     @Bean
     CacheManager cacheManager() {
         return new ConcurrentMapCacheManager();
@@ -63,6 +65,10 @@ class BatchConfiguration {
         return executor;
     }
 
+    /**
+     * With too few connections, partitions would wait for each other until they time out, in the middle of the night.
+     * It is better not to start at all.
+     */
     static void requireEnoughConnections(int poolSize, int partitionThreads) {
         int needed = partitionThreads + CONNECTIONS_BESIDE_PARTITIONS;
         if (poolSize < needed) {
@@ -72,6 +78,7 @@ class BatchConfiguration {
         }
     }
 
+    /** The only factory: all jobs share its conventions, its counters and its connection pool. */
     @Bean
     BlueprintJobFactory blueprintJobFactory(
             NightshiftProperties properties,
@@ -121,6 +128,7 @@ class BatchConfiguration {
         return operator;
     }
 
+    /** For those who need the names and descriptions of all jobs. */
     @Bean
     JobConventions jobConventions(BlueprintJobFactory factory) {
         return factory.conventions();

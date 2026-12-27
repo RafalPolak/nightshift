@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+/** The API of the whole application, with jobs that are really run. */
 @IntegrationTest
 class ApiIT {
 
@@ -151,11 +152,30 @@ class ApiIT {
         assertThat(get(uri)).hasStatus(status).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
     }
 
+    /** Browsers do not send the other header to addresses in a network that are reached without HTTPS. */
+    @ParameterizedTest
+    @CsvSource({
+        "http://evil.example, 403",
+        "http://nightshift:9999, 403",
+        "null, 403",
+        "http://nightshift:8080, 404",
+        "https://NIGHTSHIFT:8080, 404",
+    })
+    void otherWebsitesCannotControlJobsOverPlainHttp(String origin, int status) {
+        assertThat(mvc.post()
+                        .uri("/api/v1/executions/999/stop")
+                        .header("Host", "nightshift:8080")
+                        .header("Origin", origin))
+                .hasStatus(status)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+    }
+
     @ParameterizedTest
     @CsvSource({"cross-site, 403", "same-site, 403", "same-origin, 404", "none, 404"})
     void otherWebsitesCannotControlJobs(String origin, int status) {
         assertThat(mvc.post().uri("/api/v1/executions/999/stop").header("Sec-Fetch-Site", origin))
-                .hasStatus(status);
+                .hasStatus(status)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(mvc.get().uri("/api/v1/jobs").header("Sec-Fetch-Site", origin))
                 .hasStatusOk();
     }

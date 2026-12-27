@@ -8,8 +8,14 @@ or with [how to add a job](docs/jobs.md#add-a-job-of-your-own).
 
 ## Try it
 
-All you need is Docker with Docker Compose. This builds the application and starts it with a database and the sample
-files:
+All you need is Docker with Docker Compose. First, create the file `.env` with random passwords for the database and for
+Grafana. On Linux and macOS, use `bash scripts/create-env.sh` instead:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\create-env.ps1
+```
+
+This builds the application and starts it with a database and the sample files:
 
 ```powershell
 docker compose --profile observability up -d --build --wait
@@ -54,17 +60,22 @@ Remove-Item -Recurse -Force runtime
 
 ### Settings
 
-Copy [`.env.example`](.env.example) to `.env` to change ports, passwords or the schedule for Docker Compose. The
-application itself understands these environment variables:
+Ports, passwords and the schedule for Docker Compose are set in `.env`, which `scripts/create-env` makes from
+[`.env.example`](.env.example). There are no default passwords, and Git ignores the file. The application itself understands
+these environment variables:
 
 | Environment variable | Default | Meaning |
 |---|---|---|
-| `NIGHTSHIFT_DB_URL`, `NIGHTSHIFT_DB_USER`, `NIGHTSHIFT_DB_PASSWORD` | local database `nightshift` | Database connection |
+| `NIGHTSHIFT_DB_URL`, `NIGHTSHIFT_DB_USER` | database and user `nightshift` on this computer | Database connection |
+| `NIGHTSHIFT_DB_PASSWORD` | none | Password of the database user |
 | `NIGHTSHIFT_DATA` | `./runtime/data` | Directory with inbox, outbox, archive and quarantine |
 | `NIGHTSHIFT_PORT` | `8080` | Port of the API |
 | `NIGHTSHIFT_ADDRESS` | `127.0.0.1` | The API has no login, so by default only this computer can reach it |
 | `NIGHTSHIFT_END_OF_DAY_CRON` | `-` (off) | When to close the day before, for example `0 30 2-6 * * *` for 2:30 with hourly retries |
 | `SPRING_PROFILES_ACTIVE` | none, `docker` in the image | `docker` writes logs as JSON |
+| `NIGHTSHIFT_ENVIRONMENT` | `demo` | Name of the environment in the JSON logs, to tell several installations apart |
+
+Limits, tolerances and retention are described in the [runbook](docs/runbook.md#change-settings).
 
 ## Development
 

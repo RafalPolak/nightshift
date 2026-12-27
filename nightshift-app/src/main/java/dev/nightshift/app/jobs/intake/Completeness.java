@@ -13,10 +13,12 @@ record Completeness(int expectedFiles, int validFiles) {
                 : BigDecimal.valueOf(validFiles).divide(BigDecimal.valueOf(expectedFiles), 4, RoundingMode.DOWN);
     }
 
+    /** The counts in words, for logs and reasons. */
     String figures() {
         return validFiles + " of " + expectedFiles + " files are usable";
     }
 
+    /** Whether nothing at all is missing. */
     boolean isComplete() {
         return expectedFiles > 0 && validFiles == expectedFiles;
     }

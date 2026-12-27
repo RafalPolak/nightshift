@@ -6,6 +6,7 @@ import static dev.nightshift.app.Scenario.exitCode;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -222,8 +223,11 @@ class EndOfDayIT {
                         new Manifest(manifest.storeId(), manifest.businessDate(), manifest.generatedAt(), entries)));
     }
 
+    /** What somebody should know about the day, without the lines that only tell what is being done. */
     private List<String> messages() {
         return notifications.list.stream()
+                .filter(event -> event.getLevel().isGreaterOrEqual(Level.WARN)
+                        || event.getLoggerName().equals(LoggingDayNotifier.class.getName()))
                 .map(ILoggingEvent::getFormattedMessage)
                 .toList();
     }

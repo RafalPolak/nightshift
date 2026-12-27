@@ -21,6 +21,7 @@ public interface FileFormat {
         return csv(',');
     }
 
+    /** The same with another separator, for example a semicolon. */
     static FileFormat csv(char delimiter) {
         return new CsvFormat(delimiter);
     }

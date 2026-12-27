@@ -48,6 +48,10 @@ class DayMetrics {
                 .register(meters);
     }
 
+    /**
+     * Runs on a schedule and not when somebody asks for the metrics, so that monitoring cannot put load on the
+     * database.
+     */
     @Scheduled(fixedDelayString = "${nightshift.metrics.refresh}")
     void refresh() {
         publish(

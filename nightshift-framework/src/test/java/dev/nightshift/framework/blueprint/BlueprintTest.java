@@ -23,6 +23,7 @@ import org.springframework.batch.core.repository.JobRepository;
 import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
 
+/** Blueprints, mappers and settings on their own, without a database. */
 class BlueprintTest {
 
     private static final RunContext CONTEXT = new RunContext(BusinessDate.of("2026-12-17"), "a");

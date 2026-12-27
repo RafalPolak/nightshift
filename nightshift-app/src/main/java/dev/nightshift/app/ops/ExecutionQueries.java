@@ -81,6 +81,7 @@ public class ExecutionQueries {
                 .list();
     }
 
+    /** @throws NotFoundException when there is no such execution */
     public Execution get(long id) {
         return jdbc.sql(SELECT + "WHERE e.job_execution_id = :id")
                 .param("id", id)

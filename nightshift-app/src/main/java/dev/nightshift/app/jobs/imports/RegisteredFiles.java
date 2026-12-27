@@ -29,10 +29,12 @@ class RegisteredFiles {
         this.inbox = inbox;
     }
 
+    /** The approved files of one type, with the store as key. */
     FileSource of(FileType type) {
         return date -> find(type, date);
     }
 
+    /** Takes the format from the store and the approved checksum from the registry. */
     private List<InputFile> find(FileType type, BusinessDate date) {
         // Processed files are included, so that an import can be repeated on its own.
         Map<String, String> approved = jdbc

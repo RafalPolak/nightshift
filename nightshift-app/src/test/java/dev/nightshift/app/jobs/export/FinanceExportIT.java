@@ -16,6 +16,7 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 
+/** The journal, and the cases in which it must not be published. */
 @IntegrationTest
 class FinanceExportIT {
 

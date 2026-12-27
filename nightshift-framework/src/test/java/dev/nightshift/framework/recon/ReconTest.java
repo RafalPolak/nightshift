@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamReader;
 
+/** The merge join and the tolerances on their own, without a database. */
 class ReconTest {
 
     private static final class ListSource implements ItemStreamReader<Integer> {

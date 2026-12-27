@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+/** The closing stock of an article, with and without a count. */
 class StockMovementTest {
 
     @ParameterizedTest

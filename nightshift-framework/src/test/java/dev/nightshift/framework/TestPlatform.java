@@ -41,12 +41,12 @@ public final class TestPlatform {
     public final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     public final BlueprintJobFactory factory;
     public final JobOperator operator;
+    public final JobRepository repository;
 
     public TestPlatform(BatchSettings settings) {
         JdbcTransactionManager transactionManager = new JdbcTransactionManager(DATA_SOURCE);
         sql.execute("TRUNCATE order_line, reject_record, difference, batch_job_instance CASCADE");
         sql.execute("DROP TRIGGER IF EXISTS fail_once ON order_line");
-        JobRepository repository;
         try {
             JdbcJobRepositoryFactoryBean repositoryFactory = new JdbcJobRepositoryFactoryBean();
             repositoryFactory.setDataSource(DATA_SOURCE);

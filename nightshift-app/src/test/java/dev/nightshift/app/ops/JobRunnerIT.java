@@ -27,6 +27,7 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 
+/** Starting, continuing, stopping and repairing runs, also after crashes and in several processes. */
 @IntegrationTest
 class JobRunnerIT {
 
@@ -317,8 +318,7 @@ class JobRunnerIT {
         return JobCommand.execute(NightshiftApplication.class, args);
     }
 
-    // ---- a job that waits in the middle
-    // ------------------------------------------------------------------------------
+    // ---- a job that waits in the middle ----
 
     private @Nullable Connection blocker;
 

@@ -23,6 +23,10 @@ public final class MergeJoinItemReader<K extends Comparable<? super K>, L, R>
     private final Side<K, L> left;
     private final Side<K, R> right;
 
+    /**
+     * @param leftKey gets the key from an item of the left source
+     * @param rightKey gets the key from an item of the right source
+     */
     public MergeJoinItemReader(
             ItemStreamReader<L> left, Function<L, K> leftKey, ItemStreamReader<R> right, Function<R, K> rightKey) {
         this.left = new Side<>("left", left, leftKey);
@@ -76,6 +80,7 @@ public final class MergeJoinItemReader<K extends Comparable<? super K>, L, R>
             this.keyOf = keyOf;
         }
 
+        /** Reads the first item at once, because the join compares what comes next on both sides. */
         private void open() throws Exception {
             key = null;
             reader.open(new ExecutionContext());
@@ -88,6 +93,7 @@ public final class MergeJoinItemReader<K extends Comparable<? super K>, L, R>
             return taken;
         }
 
+        /** Also checks the order. With unsorted input, the join would report differences that do not exist. */
         private void advance() throws Exception {
             K previous = key;
             next = reader.read();

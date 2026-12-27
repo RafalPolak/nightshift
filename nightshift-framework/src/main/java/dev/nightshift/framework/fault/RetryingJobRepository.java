@@ -19,11 +19,19 @@ import org.springframework.resilience.retry.SimpleRetryInterceptor;
 public final class RetryingJobRepository {
 
     private static final long MAX_RETRIES = 20;
+
+    /** The number of repetitions is limit enough. */
+    private static final Duration NO_TIMEOUT = Duration.ZERO;
+
     private static final Duration DELAY = Duration.ofMillis(10);
     private static final Duration MAX_DELAY = Duration.ofMillis(200);
 
     private RetryingJobRepository() {}
 
+    /**
+     * Returns a repository that repeats refused calls for a while, with growing pauses. All other calls go straight
+     * through.
+     */
     public static JobRepository around(JobRepository repository) {
         MethodRetrySpec serializable = new MethodRetrySpec(
                 List.of(TransientDataAccessException.class),
@@ -31,6 +39,7 @@ public final class RetryingJobRepository {
                 (method, failure) -> method.getName().startsWith("create")
                         || method.getName().equals("getLastJobExecution"),
                 MAX_RETRIES,
+                NO_TIMEOUT,
                 DELAY,
                 DELAY,
                 1.5,

@@ -8,6 +8,7 @@ import org.springframework.batch.infrastructure.item.support.AbstractItemCountin
 /** Turns the items of a counting reader into {@link RawRecord}s that know their position, also after a restart. */
 final class PositionedReader<S> implements ItemStreamReader<RawRecord> {
 
+    /** Makes a raw record from an item and its position, which starts at 1. */
     interface Mapping<S> {
         RawRecord map(long position, S item);
     }

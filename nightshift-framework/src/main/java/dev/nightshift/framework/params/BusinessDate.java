@@ -9,10 +9,12 @@ public record BusinessDate(LocalDate value) {
 
     public static final String PARAMETER = "businessDate";
 
+    /** @param isoDate for example {@code 2026-12-17} */
     public static BusinessDate of(String isoDate) {
         return new BusinessDate(LocalDate.parse(isoDate));
     }
 
+    /** @throws IllegalArgumentException when the parameters contain no date */
     public static BusinessDate from(JobParameters parameters) {
         LocalDate date = parameters.getLocalDate(PARAMETER);
         if (date == null) {

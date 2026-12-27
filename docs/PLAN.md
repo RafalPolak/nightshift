@@ -1,6 +1,6 @@
 # Nightshift: Retail End-of-Day Batch Platform, Implementation Plan
 
-> Status: **all phases done** · last updated 2026-12-25
+> Status: **all phases done** · last updated 2026-12-27
 > This document is the agreed blueprint for the implementation phases in section 11. To use or change the system, start with the
 > [architecture](architecture.md), the [jobs](jobs.md) and the [runbook](runbook.md).
 
@@ -18,11 +18,11 @@ finance, publishes reports and closes the business day.
 | # | Goal | How it is met |
 |---|------|---------------|
 | G1 | 10 Spring Batch jobs covering the whole end-of-day pipeline | Job catalogue in section 5; each job shows different Spring Batch features |
-| G2 | Generic classes, so not every job is its own hand-written file | Typed *step blueprints* plus one job factory: **7 of 10 jobs are declared in 3 configuration classes**, and 3 complex jobs keep their own classes |
+| G2 | Generic classes, so not every job is its own hand-written file | Typed *step blueprints* plus one job factory: **7 of 10 jobs are declared in 4 configuration classes**, and 3 complex jobs keep their own classes |
 | G3 | Test coverage of at least 95% | JaCoCo gate in `mvn verify` fails the build below the threshold |
 | G4 | Logging | Structured, correlated logs (MDC per job, step, store and date), one summary line per step, metrics |
 | G5 | Example data and output | Committed inbox for 2 business days with planted defects, a deterministic generator, and committed example outputs |
-| G6 | Docker | `docker compose up`: PostgreSQL + app, with optional observability and tools profiles |
+| G6 | Docker | `scripts/create-env`, then `docker compose up`: PostgreSQL + app, with optional observability and tools profiles |
 
 **Out of scope:** authentication on the ops API (documented as a gap), a custom web UI (Swagger UI and
 Grafana are used instead), multi-node remote partitioning (the design leaves room for it), and real
@@ -116,7 +116,7 @@ nightshift/
 ├── sample-data/               committed inbox for 2 business days, including planted defects
 ├── docker/                    Dockerfile, prometheus.yml, Grafana provisioning and dashboard
 ├── compose.yaml               postgres, seed, nightshift; profiles: observability, tools
-├── scripts/                   run-eod, smoke-test (.ps1 and .sh)
+├── scripts/                   create-env, run-eod, smoke-test (.ps1 and .sh)
 └── docs/                      PLAN.md, architecture.md, jobs.md, runbook.md, adr/, example-output/
 ```
 
@@ -152,10 +152,10 @@ reverse. The framework module contains no retail concepts.
 | `blueprint` | `JobBlueprint`, sealed `StepBlueprint` (`FileImportStep<I,O>`, `ReconciliationStep<K,L,R,D>`, `ExportStep<T>`, `TaskStep`), `RecordMapper<I,O>`, `BlueprintJobFactory`, `JobConventions` (for hand-written jobs: child jobs, parallel steps, repeatable steps), `BatchPlatform`, `BatchSettings` |
 | `io` | `FileFormat` (CSV, fixed-width, JSON, XML), `RecordLayout<T>` (files and tables derived from a record class, `@Width` for fixed-width), `TableWrite<T>` (INSERT or UPSERT, and what a rerun replaces), `Query<T>`, `LineFormat<T>`, `AtomicFileItemWriter<T>`, `ControlTotals<T>`, `FileSource`, `Checksums`, `RejectedRecordException` |
 | `recon` | `MergeJoinItemReader<K,L,R>`, `KeyedPair<K,L,R>`, `Reconciler<K,L,R,D>`, `Tolerance` (exact, absolute, percent) |
-| `fault` | `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>`, `RetryingJobRepository` (jobs that start at the same moment) |
+| `fault` | `RejectSkipPolicy`, `RejectCollector<O>`, `RejectSink` with a JDBC implementation, `SavepointItemWriter<T>`, `RetryLog`, `RetryingJobRepository` (jobs that start at the same moment) |
 | `task` | `Task`, `SqlTask`, `ArchiveTask` and `RestoreTask` (zip) |
 | `params` | `BusinessDate`, `RunParameters`, `BusinessDateParametersValidator`, `RunContext` |
-| `observability` | `LogContext`, `JobOutcomeListener` (summary line, exit status, metrics), `StepOutcomeListener`, `FailureReasons`, `RejectTally`, `ExitStatuses` |
+| `observability` | `LogContext`, `JobOutcome` (exit status, saved together with the end), `JobOutcomeListener` (first and last line, metrics), `StepOutcomeListener`, `FailureReasons`, `RejectTally`, `ExitStatuses` |
 
 ### 4.4 Generic design: jobs are declarations
 
@@ -184,12 +184,12 @@ A job is one bean method, so several jobs share one file:
 class StoreFileImportJobs {
 
     @Bean
-    Job salesImportJob(BlueprintJobFactory jobs, StoreInbox inbox, SalesLineMapper mapper) {
+    Job salesImportJob(BlueprintJobFactory jobs, RegisteredFiles files, SalesLineMapper mapper) {
         return jobs.create(new JobBlueprint("salesImportJob", "POS sales lines from every store",
             FileImportStep.of(
                     "load",
                     SalesInput.class,                                   // CSV or fixed-width, per store
-                    inbox.files(FileType.SALES),
+                    files.of(FileType.SALES),
                     mapper,
                     TableWrite.insert("staging.sales_line", SalesLine.class)
                         .replacing(Match.date("business_date"), Match.key("store_id")))
@@ -211,16 +211,16 @@ class StoreFileImportJobs {
 | Generic `ExportStep` | 9 financeExport (the EOD summary step in job 10 reuses it) | `jobs/export/ExportJobs.java` |
 | Bespoke | 2 storeFileIntake, 8 centralConsolidation, 10 endOfDayClose | one `*JobConfig` class each |
 
-**Patterns used:** Builder (blueprints), Strategy (file formats, reconcilers, tolerances), Template Method
-(tasklets), Composite (processor chain, classifier writer), Decorator (atomic file writer, MDC task
-decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPort`), Idempotent Consumer
+**Patterns used:** Builder (blueprints), Strategy (file formats, reconcilers, tolerances), Decorator (savepoint
+writer, late-bound and repeatable steps, job repository), Factory (`BlueprintJobFactory`), Ports and Adapters
+(`DayNotifier`, `RejectSink`), Idempotent Consumer
 (sha256 file registry), State Machine (business day).
 
 ### 4.5 Platform conventions (applied by the factory to every job)
 
 - **Job parameters:** `businessDate` (identifying, a `LocalDate`, required) and `rerun` (identifying `Long`, optional). Other identifying parameters are refused, because each would create a new instance of an already processed day. Everything else comes from configuration.
 - **Restart vs rerun:** *restart* resumes the latest run of a date, if it has failed or was stopped, from the last committed chunk, provided the input file is unchanged. *Rerun* creates a new instance; writers are idempotent (upsert for master data; delete by date and store, then insert, for staging and facts). See ADR-0003.
-- **Rejects:** a bad record is set aside with file, position, reason and original text. A step fails when a file exceeds the skip limit, or at once for any other kind of error.
+- **Rejects:** a bad record is set aside with file, position, reason and original text. A step fails when a file exceeds the skip limit, counted over all attempts, or at once for any other kind of error.
 - **Reasons:** a failed step keeps its reason in one line. Partitions and child jobs pass theirs on to the job that was started.
 - **Exit statuses:** `COMPLETED`, `COMPLETED_WITH_SKIPS`, `COMPLETED_WITH_DISCREPANCIES`, `NOOP` (no input), `FAILED`.
 - **Naming:** jobs `camelCaseJob`; steps `<job>.<step>`; partitions `<job>.<step>:<key>`; metrics `nightshift.*`; outputs `<TYPE>_<yyyyMMdd>[_<store>].<ext>`.
@@ -255,7 +255,7 @@ decorator), Factory (`BlueprintJobFactory`), Ports and Adapters (`NotificationPo
 
 **2. `storeFileIntakeJob`** (bespoke: `StoreFileIntakeJobConfig`)
 - `prepare` forgets earlier findings of the date and notes which stores are expected.
-- `inspectStores` (chunk, one store per transaction) compares each manifest with the files: presence, sha256, record count and readable structure. Files that cannot be used are **copied** to the quarantine with a `.reason` file. The original stays, so that checking again gives the same result.
+- `inspectStores` (chunk, one store per transaction) compares each manifest with the files: presence, type, sha256, record count and readable structure. Files that cannot be used are **copied** to the quarantine with a `.reason` file. The original stays, so that checking again gives the same result.
 - `publishReport` writes `INTAKE_{d}.json`, also when the delivery is not sufficient.
 - A decider compares the share of usable files with `nightshift.intake.minimum-completeness` (default 80%). It counts files, not stores, because each file is imported on its own. Below the threshold, the step `refuseDelivery` fails the job and says why.
 - All steps run again on a restart, since the usual reason for one is that more files have arrived.
@@ -367,9 +367,9 @@ from the end-to-end test's golden files, so they cannot drift from the code.
   - Profile `docker`: one JSON object per line in ECS format.
 - **Context fields:** `job`, `jobExecutionId`, `step`, `businessDate`, and `storeId` in partitions. Every step sets them itself, so they are right on pooled threads as well.
 - **Level policy:**
-  - INFO: lifecycle events, plus one summary line per step and per job.
-  - WARN: per-store anomalies (late, quarantined) and days closed with exceptions.
-  - DEBUG: individual rejects (they are always persisted to the reject table).
+  - INFO: start and end of every job and step, who has asked for a run, each status of the day, and files that were published, archived or restored.
+  - WARN: per-store anomalies (late, quarantined), repetitions after temporary errors, refused requests from other websites, and days closed with exceptions.
+  - DEBUG: individual rejects (they are always persisted to the reject table) and the start of partitions.
   - ERROR: failures, with their reason and a restart hint.
 - Example summary line:
   `salesImportJob COMPLETED_WITH_SKIPS [exec=42 date=2026-12-17] 3.2s read=5412 written=5400 skipped=12 {INVALID_PRICE=5, UNKNOWN_SKU=4, NEGATIVE_QTY=3}`
@@ -404,8 +404,8 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 
 | Layer | Tooling | What is covered |
 |---|---|---|
-| Unit | JUnit 6, AssertJ, Mockito, `@TempDir` | Every framework class: reader and writer factories, `RecordLayout`, SQL generation, merge-join (all key orderings, empty sides, unsorted input raises an error), reconcilers and tolerance boundaries, skip classification, partitioner, tasklets, validators, MDC decorator; domain mappers |
-| Job integration | `@SpringBatchTest` + `@SpringBootTest` + Testcontainers PostgreSQL (`@ServiceConnection`, one shared container) | Per job: happy path; defective input (skip counts, reject rows); empty input (`NOOP`); idempotent rerun (no duplicates); **restart after an injected failure resumes at the checkpoint**; output files compared with golden files |
+| Unit | JUnit 6, AssertJ, Mockito, `@TempDir` | Every framework class: reader and writer factories, `RecordLayout`, SQL generation, merge-join (all key orderings, empty sides, unsorted input raises an error), reconcilers and tolerance boundaries, skip classification, tasks, validators, logging; domain mappers |
+| Job integration | `@SpringBootTest` + Testcontainers PostgreSQL (`@ServiceConnection`, one shared container) | Per job: happy path; defective input (skip counts, reject rows); empty input (`NOOP`); idempotent rerun (no duplicates); **restart after an injected failure resumes at the checkpoint**; output files compared with golden files |
 | End to end | Full `endOfDayCloseJob` over the committed sample data for both days | Final DB state and outbox golden files |
 | Web | `MockMvcTester` on the whole application | API including errors; jobs that are really run |
 | Interruption | PostgreSQL | Every job continued after an interruption behind its last record; crash, stop and shutdown in the middle of an import |
@@ -435,9 +435,10 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 | `prometheus` (9095), `grafana` (3005) | `observability` | Metrics and dashboard |
 | `adminer` (8086) | `tools` | A look into the database |
 
-All ports are bound to `127.0.0.1` and can be changed in `.env`.
+All ports are bound to `127.0.0.1` and can be changed in `.env`. There are no default passwords: without them, Compose refuses to start.
 
 **Scripts** (each for PowerShell and bash)
+- `create-env` creates `.env` with random passwords, and leaves an existing file alone.
 - `run-eod` closes a day and waits for the result.
 - `smoke-test` builds and starts everything from nothing in an environment of its own, closes both sample days, compares all results with `docs/example-output` and cleans up.
 

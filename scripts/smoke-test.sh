@@ -6,6 +6,10 @@ cd "$(dirname "$0")/.."
 
 export COMPOSE_PROJECT_NAME=nightshift-smoke NIGHTSHIFT_PORT="${SMOKE_PORT:-18185}" NIGHTSHIFT_DB_PORT="${SMOKE_DB_PORT:-15539}"
 export NIGHTSHIFT_DATA_DIR=./runtime/smoke NIGHTSHIFT_END_OF_DAY_CRON=-
+# Only for this test. They take precedence over a file named .env.
+NIGHTSHIFT_DB_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+GRAFANA_ADMIN_PASSWORD="$NIGHTSHIFT_DB_PASSWORD"
+export NIGHTSHIFT_DB_PASSWORD GRAFANA_ADMIN_PASSWORD
 
 clean_up() {
   # The files belong to the user of the container, so a container removes them.

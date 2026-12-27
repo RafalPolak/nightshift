@@ -31,6 +31,7 @@ import org.springframework.batch.core.step.Step;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 
+/** A job that runs other jobs, one after the other and side by side. */
 class PipelineIT {
 
     record Line(String orderNo) {}

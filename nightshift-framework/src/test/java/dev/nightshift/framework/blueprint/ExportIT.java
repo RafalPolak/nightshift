@@ -22,6 +22,7 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
 
+/** Exports with any number of rows, and with a check that fails. */
 class ExportIT {
 
     record Line(@Width(4) String orderNo, @Width(8) BigDecimal price) {}

@@ -6,6 +6,10 @@ import org.springframework.batch.infrastructure.item.ItemStreamReader;
 import org.springframework.batch.infrastructure.item.file.transform.FixedLengthTokenizer;
 import org.springframework.batch.infrastructure.item.file.transform.Range;
 
+/**
+ * Fields at fixed positions, which follow from the {@link Width} of each component. Lines of another length are
+ * rejected.
+ */
 record FixedWidthFormat() implements FileFormat {
 
     @Override

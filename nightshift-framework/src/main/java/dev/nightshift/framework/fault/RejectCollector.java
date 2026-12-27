@@ -21,11 +21,16 @@ import org.springframework.dao.DuplicateKeyException;
  * <p>Spring Batch reports a skip inside the chunk's transaction, which may still be rolled back when the write fails.
  * Rejects saved at that moment would be lost. They are kept here until {@link #update}, which runs right before the
  * commit.
+ *
+ * <p>Their number is part of the checkpoint, so that a restarted import knows how many there were before.
  */
 public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced<O>>, ItemStream {
 
     private static final Logger log = LoggerFactory.getLogger(RejectCollector.class);
     private static final int MAX_MESSAGE_LENGTH = 500;
+
+    /** Where the number of rejects is kept in the execution context of the step. */
+    private static final String COUNT = "nightshift.rejects";
 
     private final RejectSink sink;
     private final RejectSink.Scope scope;
@@ -34,7 +39,13 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
     private final RejectTally tally;
     private final MeterRegistry meters;
     private final List<RejectedRecord> pending = new ArrayList<>();
+    private long rejectedBefore;
 
+    /**
+     * @param scope the import step and the input file the rejects belong to
+     * @param sourceFile name of the file, as people know it
+     * @param tally counts the rejects for the summary line of the job
+     */
     public RejectCollector(
             RejectSink sink,
             RejectSink.Scope scope,
@@ -48,6 +59,17 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
         this.jobExecutionId = jobExecutionId;
         this.tally = tally;
         this.meters = meters;
+    }
+
+    /** Finds out how many records were rejected by the attempts that this one continues. */
+    @Override
+    public void open(ExecutionContext executionContext) {
+        rejectedBefore = executionContext.getLong(COUNT, 0);
+    }
+
+    /** Rejects of the same file in earlier attempts, not including those of this one. */
+    public long rejectedBefore() {
+        return rejectedBefore;
     }
 
     @Override
@@ -66,6 +88,7 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
             return;
         }
         sink.save(List.copyOf(pending));
+        executionContext.putLong(COUNT, executionContext.getLong(COUNT, 0) + pending.size());
         for (RejectedRecord reject : pending) {
             tally.add(jobExecutionId, reject.reason());
             meters.counter(
@@ -81,6 +104,7 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
         pending.clear();
     }
 
+    /** Notes a reject. Each one is logged on level DEBUG only, because all of them are in the table anyway. */
     private void reject(RawRecord source, Throwable failure) {
         String reason = reasonOf(failure);
         String message = messageOf(failure);
@@ -98,6 +122,9 @@ public final class RejectCollector<O> implements SkipListener<RawRecord, Sourced
                 jobExecutionId));
     }
 
+    /**
+     * Imports name their reasons themselves. The others were found by the database, by a unique index or a constraint.
+     */
     private static String reasonOf(Throwable failure) {
         return switch (failure) {
             case RejectedRecordException rejected -> rejected.reason();

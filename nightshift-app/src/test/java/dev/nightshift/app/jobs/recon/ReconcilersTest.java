@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+/** The rules for differences in takings and stock, including their limits. */
 class ReconcilersTest {
 
     private static final RunContext RUN = new RunContext(BusinessDate.of("2026-12-17"), null);

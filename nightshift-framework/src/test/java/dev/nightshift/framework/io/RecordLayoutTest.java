@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+/** The conversion between text, Java and SQL, which has to be strict. */
 class RecordLayoutTest {
 
     enum Color {
@@ -114,6 +115,9 @@ class RecordLayoutTest {
         "count, 0x1F, INVALID_COUNT",
         "count, 1.0, INVALID_COUNT",
         "count, , INVALID_COUNT",
+        "count, +5, INVALID_COUNT",
+        "count, \u0663, INVALID_COUNT", // three in Arabic digits, which Java would accept
+        "bigCount, +5, INVALID_BIG_COUNT",
         "bigCount, 99999999999999999999, INVALID_BIG_COUNT",
         "active, yes, INVALID_ACTIVE",
         "active, TRUE, INVALID_ACTIVE",

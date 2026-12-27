@@ -87,6 +87,10 @@ class StoreFileImportJobs {
                 TableWrite.insert("staging.tender", Tender.class));
     }
 
+    /**
+     * What the three jobs have in common. A store without an approved file is left out, and the reconciliations report
+     * the gap.
+     */
     private <I extends Record, O extends Record> Job storeFileImport(
             String name,
             String description,

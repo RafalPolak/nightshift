@@ -6,12 +6,15 @@ import java.math.BigDecimal;
 @FunctionalInterface
 public interface Tolerance {
 
+    /** Compares amounts and not their notation, so 1.0 equals 1.00. */
     boolean accepts(BigDecimal expected, BigDecimal actual);
 
+    /** No difference at all. */
     static Tolerance exact() {
         return absolute(BigDecimal.ZERO);
     }
 
+    /** @param limit largest accepted difference, in the unit of the amounts */
     static Tolerance absolute(BigDecimal limit) {
         requireNotNegative(limit);
         return (expected, actual) -> expected.subtract(actual).abs().compareTo(limit) <= 0;

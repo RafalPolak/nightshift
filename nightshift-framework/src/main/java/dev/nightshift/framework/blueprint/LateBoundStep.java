@@ -8,6 +8,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobInterruptedException;
 import org.springframework.batch.core.repository.JobRepository;
@@ -27,6 +28,11 @@ final class LateBoundStep implements Step {
         Step bind(StepExecution execution, RunContext context);
     }
 
+    /** Creates a step that fails in the regular way, with the given cause. */
+    interface FailingSteps {
+        Step failing(String name, RuntimeException cause);
+    }
+
     private static final Logger log = LoggerFactory.getLogger(LateBoundStep.class);
 
     private final String name;
@@ -35,11 +41,10 @@ final class LateBoundStep implements Step {
     private final FailingSteps failures;
     private final JobRepository repository;
 
-    /** Creates a step that fails in the regular way, with the given cause. */
-    interface FailingSteps {
-        Step failing(String name, RuntimeException cause);
-    }
-
+    /**
+     * @param keyLabel name under which the partition is logged, or null when the step has no partitions of its own
+     * @param failures creates the step that reports a problem found while binding
+     */
     LateBoundStep(
             String name, @Nullable String keyLabel, Binder binder, FailingSteps failures, JobRepository repository) {
         this.name = name;
@@ -54,10 +59,13 @@ final class LateBoundStep implements Step {
         return name;
     }
 
+    /** Runs the actual step with its logging context, and closes it with one summary line. */
     @Override
     public void execute(StepExecution execution) throws JobInterruptedException {
         RunContext context = RunContext.of(execution);
         try (LogContext ignored = LogContext.forStep(execution, keyLabel, context.key())) {
+            // Partitions are many and short, so the line at their end is enough.
+            log.atLevel(keyLabel == null ? Level.INFO : Level.DEBUG).log("{} started", execution.getStepName());
             bind(execution, context).execute(execution);
             if (execution.getStatus().isUnsuccessful()) {
                 recordReason(execution);
@@ -71,6 +79,7 @@ final class LateBoundStep implements Step {
         }
     }
 
+    /** Puts the reason in front of the stack trace, where {@link FailureReasons#recordedIn} finds it. */
     private void recordReason(StepExecution execution) {
         ExitStatus status = execution.getExitStatus();
         execution.setExitStatus(new ExitStatus(

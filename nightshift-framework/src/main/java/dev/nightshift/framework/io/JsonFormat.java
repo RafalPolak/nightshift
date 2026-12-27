@@ -19,6 +19,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+/** An array of objects, read one by one, so the size of the file does not matter. */
 record JsonFormat() implements FileFormat {
 
     @Override
@@ -28,6 +29,7 @@ record JsonFormat() implements FileFormat {
                 reader, (position, node) -> new RawRecord(position, node.toString(), () -> fields(node)));
     }
 
+    /** Numbers keep the digits they have in the file. Unknown properties are passed on and ignored later. */
     private static Map<String, @Nullable String> fields(ObjectNode node) {
         Map<String, @Nullable String> fields = new HashMap<>();
         for (Map.Entry<String, JsonNode> property : node.properties()) {

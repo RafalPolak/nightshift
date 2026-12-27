@@ -7,5 +7,9 @@ import java.util.List;
 @FunctionalInterface
 public interface FileSource {
 
+    /**
+     * Called whenever a step or a partition starts, so it must return the same files for the same state of the inbox.
+     * An empty list means that nothing was delivered.
+     */
     List<InputFile> find(BusinessDate businessDate);
 }

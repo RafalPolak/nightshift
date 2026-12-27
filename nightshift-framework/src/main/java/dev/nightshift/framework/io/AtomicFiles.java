@@ -21,18 +21,36 @@ public final class AtomicFiles {
         publish(target, part -> Files.copy(source, part, StandardCopyOption.REPLACE_EXISTING));
     }
 
-    private interface PartWriter {
+    /** Creates the content of a file under its temporary name. */
+    @FunctionalInterface
+    public interface PartWriter {
         void write(Path part) throws IOException;
     }
 
-    private static void publish(Path target, PartWriter writer) {
+    /**
+     * Lets the writer create the file under a temporary name next to the target, and renames it when it is complete. If
+     * the writer fails, neither the target nor the temporary file is left behind.
+     *
+     * @throws UncheckedIOException when the file cannot be written
+     */
+    public static void publish(Path target, PartWriter writer) {
         Path part = target.resolveSibling(target.getFileName() + ".part");
         try {
             Files.createDirectories(target.toAbsolutePath().getParent());
             writer.write(part);
             Files.move(part, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
+            deleteQuietly(part, e);
             throw new UncheckedIOException("Cannot write " + target, e);
+        }
+    }
+
+    /** What went wrong first is what people need to know, so a second problem is only attached to it. */
+    private static void deleteQuietly(Path part, IOException reason) {
+        try {
+            Files.deleteIfExists(part);
+        } catch (IOException e) {
+            reason.addSuppressed(e);
         }
     }
 }

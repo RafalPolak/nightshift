@@ -48,6 +48,10 @@ final class TextLines extends FlatFileItemReader<RawRecord> {
         }
     }
 
+    /**
+     * Runs only when the record is interpreted. By then its position is known, so a bad line is rejected and does not
+     * stop the reader.
+     */
     private static Map<String, @Nullable String> split(String line, List<String> names, LineTokenizer tokenizer) {
         // The decoder replaces bytes that are not valid UTF-8 instead of failing.
         if (line.indexOf('\uFFFD') >= 0 || line.indexOf('\0') >= 0) {

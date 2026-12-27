@@ -3,6 +3,7 @@ package dev.nightshift.framework.blueprint;
 import dev.nightshift.framework.fault.RejectCollector;
 import dev.nightshift.framework.fault.RejectSink;
 import dev.nightshift.framework.fault.RejectSkipPolicy;
+import dev.nightshift.framework.fault.RetryLog;
 import dev.nightshift.framework.fault.SavepointItemWriter;
 import dev.nightshift.framework.io.AtomicFileItemWriter;
 import dev.nightshift.framework.io.ControlTotals;
@@ -31,7 +32,12 @@ import org.springframework.core.retry.RetryPolicy;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Turns step blueprints into Spring Batch steps. */
+/**
+ * Turns step blueprints into Spring Batch steps.
+ *
+ * <p>This is the one place that decides how blueprints are carried out: chunks, restarts, rejects, repetitions and exit
+ * statuses. Every job is affected by a change here (ADR-0001).
+ */
 final class StepAssembler {
 
     private final BatchPlatform platform;
@@ -42,6 +48,7 @@ final class StepAssembler {
         this.conventions = conventions;
     }
 
+    /** The interface is sealed, so the compiler makes sure that no kind of step is forgotten here. */
     Step assemble(String jobName, StepBlueprint blueprint) {
         return switch (blueprint) {
             case FileImportStep<?, ?> step -> fileImport(jobName, step);
@@ -55,9 +62,12 @@ final class StepAssembler {
         };
     }
 
-    // ---- file import
-    // -------------------------------------------------------------------------------------------------
+    // ---- file import ----
 
+    /**
+     * Without a partition label, the step imports its only file itself. With one, it hands each file to a worker step on
+     * another thread. Files are looked up when the step runs, so a restart finds files that have arrived since.
+     */
     private <I extends Record, O extends Record> Step fileImport(String jobName, FileImportStep<I, O> step) {
         if (step.partitionLabel() == null) {
             return conventions.step(jobName, step.name(), (execution, context) -> {
@@ -93,6 +103,7 @@ final class StepAssembler {
         });
     }
 
+    /** @throws IllegalStateException when there is no file but the step needs one */
     private static List<InputFile> find(FileImportStep<?, ?> step, BusinessDate date) {
         List<InputFile> files = step.source().find(date);
         if (files.isEmpty() && !step.optional()) {
@@ -101,6 +112,7 @@ final class StepAssembler {
         return files;
     }
 
+    /** One partition per file. Only the key is saved with it; the worker looks the file up again. */
     private static Map<String, ExecutionContext> partitions(List<InputFile> files) {
         Map<String, ExecutionContext> partitions = new HashMap<>();
         for (InputFile file : files) {
@@ -112,6 +124,7 @@ final class StepAssembler {
         return partitions;
     }
 
+    /** Finds the file of a partition again, by the key that was saved with it. */
     private static InputFile fileOf(FileImportStep<?, ?> step, RunContext context) {
         return find(step, context.businessDate()).stream()
                 .filter(file -> file.key().equals(context.key()))
@@ -119,22 +132,35 @@ final class StepAssembler {
                 .orElseThrow(() -> new IllegalStateException("The input file of " + context.key() + " is gone"));
     }
 
+    /**
+     * The import of a single file. What happens to a record on its way:
+     *
+     * <ol>
+     *   <li>The reader delivers it unparsed, with its position.
+     *   <li>The processor splits, validates and maps it. A bad record is skipped here.
+     *   <li>The writer stores the chunk behind a savepoint. If the database refuses a record, Spring Batch writes the
+     *       chunk again one by one to find out which.
+     *   <li>Rejects, checkpoint and records are committed together.
+     * </ol>
+     */
     private <I extends Record, O extends Record> Step importFile(
             String jobName, FileImportStep<I, O> step, InputFile file, StepExecution execution, RunContext run) {
         if (!Files.isRegularFile(file.path())) {
             throw new IllegalStateException("Input file " + file.path() + " does not exist");
         }
         RunContext context = run.withKey(file.key());
+        String fileName = file.path().getFileName().toString();
         RecordLayout<I> layout = RecordLayout.of(step.inputType());
         RejectSink.Scope scope = new RejectSink.Scope(context.businessDate(), jobName, step.name(), file.key());
         RejectCollector<O> rejects = new RejectCollector<>(
                 platform.rejectSink(),
                 scope,
-                file.path().getFileName().toString(),
+                fileName,
                 execution.getJobExecution().getId(),
                 conventions.rejects(),
                 platform.meters());
         FirstStart firstStart = new FirstStart(
+                fileName,
                 file::checkedSha256,
                 () -> inTransaction(() -> {
                     step.target().clear(platform.jdbc(), context);
@@ -150,14 +176,14 @@ final class StepAssembler {
                         .reader(file.format().reader(file.path(), layout))
                         .processor(new ImportProcessor<>(layout, platform.validator(), step.mapper(), context))
                         .writer(new SavepointItemWriter<>(platform.transactionManager(), writer))
-                        .skipPolicy(new RejectSkipPolicy(platform.settings().skipLimit()))
+                        .skipPolicy(new RejectSkipPolicy(platform.settings().skipLimit(), rejects::rejectedBefore))
                         .skipListener(rejects);
         return repeatingWrites(builder).listener(StepOutcomeListener.RECORDS).build();
     }
 
-    // ---- reconciliation
-    // ----------------------------------------------------------------------------------------------
+    // ---- reconciliation ----
 
+    /** Reads both sides side by side in the order of their keys, and stores only what the reconciler returns. */
     private <K extends Comparable<? super K>, L, R, D extends Record> Step reconciliation(
             ReconciliationStep<K, L, R, D> step, StepExecution execution, RunContext context) {
         int fetchSize = platform.settings().fetchSize();
@@ -167,8 +193,8 @@ final class StepAssembler {
                 step.right().query().reader(platform.dataSource(), context, fetchSize),
                 step.right().key());
         TableWrite<D> target = step.target();
-        FirstStart firstStart =
-                new FirstStart(() -> "query", () -> inTransaction(() -> target.clear(platform.jdbc(), context)));
+        FirstStart firstStart = new FirstStart(
+                step.name(), () -> "query", () -> inTransaction(() -> target.clear(platform.jdbc(), context)));
 
         ChunkOrientedStepBuilder<KeyedPair<K, L, R>, D> builder = this.<KeyedPair<K, L, R>, D>chunk(execution).stream(
                         firstStart)
@@ -181,9 +207,9 @@ final class StepAssembler {
                 .build();
     }
 
-    // ---- export
-    // ------------------------------------------------------------------------------------------------------
+    // ---- export ----
 
+    /** A restart writes the whole file again, so neither reader nor writer keeps a checkpoint. */
     private <T> Step export(ExportStep<T> step, StepExecution execution, RunContext context) {
         ExhaustionReader<T> reader = new ExhaustionReader<>(step.query()
                 .reader(platform.dataSource(), context, platform.settings().fetchSize()));
@@ -202,9 +228,9 @@ final class StepAssembler {
                 .build();
     }
 
-    // ---- task
-    // --------------------------------------------------------------------------------------------------------
+    // ---- task ----
 
+    /** The number the task returns appears as records written. */
     private Step task(TaskStep step, StepExecution execution, RunContext context) {
         return new StepBuilder(execution.getStepName(), platform.jobRepository())
                 .tasklet(
@@ -217,9 +243,9 @@ final class StepAssembler {
                 .build();
     }
 
-    // ---- shared
-    // ------------------------------------------------------------------------------------------------------
+    // ---- shared ----
 
+    /** What all chunk-oriented steps have in common. */
     private <A, B> ChunkOrientedStepBuilder<A, B> chunk(StepExecution execution) {
         return new StepBuilder(execution.getStepName(), platform.jobRepository())
                 .<A, B>chunk(platform.settings().chunkSize())
@@ -227,15 +253,18 @@ final class StepAssembler {
                 .observationRegistry(platform.observations());
     }
 
+    /** Repeats a chunk after errors that may go away by themselves, such as a deadlock. */
     private <A, B> ChunkOrientedStepBuilder<A, B> repeatingWrites(ChunkOrientedStepBuilder<A, B> builder) {
         return builder.faultTolerant()
                 .retryPolicy(RetryPolicy.builder()
                         .maxRetries(platform.settings().maxRetries())
                         .delay(platform.settings().retryDelay())
                         .includes(TransientDataAccessException.class)
-                        .build());
+                        .build())
+                .retryListener(new RetryLog());
     }
 
+    /** For work outside of a chunk. Spring Batch opens readers and writers without a transaction. */
     private void inTransaction(Runnable work) {
         new TransactionTemplate(platform.transactionManager()).executeWithoutResult(status -> work.run());
     }

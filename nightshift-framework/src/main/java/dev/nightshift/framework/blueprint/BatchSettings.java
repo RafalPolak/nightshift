@@ -22,6 +22,7 @@ public record BatchSettings(int chunkSize, long skipLimit, long maxRetries, Dura
         }
     }
 
+    /** Values that suit files with thousands to millions of records. */
     public static BatchSettings defaults() {
         return new BatchSettings(500, 100, 3, Duration.ofMillis(200), 500);
     }

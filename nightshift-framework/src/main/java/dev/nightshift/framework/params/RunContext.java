@@ -17,16 +17,19 @@ public record RunContext(
     /** Where a partition's key is kept in its step execution context. */
     public static final String KEY_ATTRIBUTE = "nightshift.key";
 
+    /** Takes the date from the job and the key from the partition, if there is one. */
     public static RunContext of(StepExecution execution) {
         return new RunContext(
                 BusinessDate.from(execution.getJobExecution().getJobParameters()),
                 execution.getExecutionContext().getString(KEY_ATTRIBUTE, null));
     }
 
+    /** The same run for one input file. */
     public RunContext withKey(String newKey) {
         return new RunContext(businessDate, newKey);
     }
 
+    /** @throws IllegalStateException when the step does not work on an input file */
     public String requireKey() {
         if (key == null) {
             throw new IllegalStateException("This run has no key; it is only available for file imports");

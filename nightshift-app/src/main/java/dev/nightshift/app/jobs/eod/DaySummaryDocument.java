@@ -15,6 +15,7 @@ final class DaySummaryDocument {
 
     private DaySummaryDocument() {}
 
+    /** The document ends with what needs attention, unless the day is clean. */
     static String render(DaySummary summary) {
         Totals totals = summary.totals();
         List<String> lines = new ArrayList<>();
@@ -60,6 +61,7 @@ final class DaySummaryDocument {
         return lines.stream().collect(Collectors.joining("\n", "", "\n"));
     }
 
+    /** One line per store, and none for stores without problems. */
     private static void addProblems(StoreResult store, List<String> lines) {
         List<String> problems = new ArrayList<>();
         if (store.deliveryNote() != null) {
@@ -79,6 +81,7 @@ final class DaySummaryDocument {
         }
     }
 
+    /** @throws IllegalStateException for a store that was never checked, because that must not look like a result */
     private static String delivery(StoreResult store) {
         return switch (store.delivery()) {
             case VALIDATED -> "complete";

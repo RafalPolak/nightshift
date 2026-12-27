@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+/** Reports to the log, where monitoring can pick the line up: exceptions are warnings, failures are errors. */
 @Component
 class LoggingDayNotifier implements DayNotifier {
 

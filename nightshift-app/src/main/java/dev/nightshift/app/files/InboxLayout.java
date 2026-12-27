@@ -13,18 +13,22 @@ import java.nio.file.Path;
  */
 public record InboxLayout(Path inbox) {
 
+    /** Everything that belongs to a business day. The directory is archived when the day is closed. */
     public Path day(BusinessDate date) {
         return inbox.resolve(date.toString());
     }
 
+    /** Files from headquarters are always CSV. */
     public Path headquartersFile(FileType type, BusinessDate date) {
         return day(date).resolve("hq").resolve(type + "_" + date.compact() + ".csv");
     }
 
+    /** The place where one store puts its files. */
     public Path storeDirectory(String storeId, BusinessDate date) {
         return day(date).resolve(storeId);
     }
 
+    /** The name contains store and date, so that a file in the wrong directory is noticed. */
     public Path storeFile(FileType type, String storeId, BusinessDate date, String extension) {
         return storeDirectory(storeId, date).resolve(type + "_" + storeId + "_" + date.compact() + "." + extension);
     }

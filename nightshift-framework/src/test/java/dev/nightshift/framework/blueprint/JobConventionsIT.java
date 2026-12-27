@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.nightshift.framework.TestPlatform;
+import dev.nightshift.framework.observability.ExitStatuses;
 import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunParameters;
 import dev.nightshift.framework.task.SqlTask;
@@ -17,8 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
+import org.springframework.batch.core.listener.JobExecutionListener;
 import org.springframework.batch.core.step.Step;
+import org.springframework.batch.core.step.builder.StepBuilder;
+import org.springframework.batch.infrastructure.repeat.RepeatStatus;
+import org.springframework.batch.infrastructure.support.transaction.ResourcelessTransactionManager;
 
+/** What hand-written jobs and tasks can rely on. */
 class JobConventionsIT {
 
     private TestPlatform platform;
@@ -107,6 +113,40 @@ class JobConventionsIT {
         assertThat(platform.run(job).getStatus()).isEqualTo(BatchStatus.COMPLETED);
         assertThat(looked).hasValue(2);
         assertThat(worked).hasValue(1);
+    }
+
+    /** Whoever waits for the end of a job through the database reads its result at the same moment. */
+    @Test
+    void theResultIsVisibleAsSoonAsTheJobHasEnded() throws Exception {
+        JobConventions conventions = platform.factory.conventions();
+        Step findings = conventions.step(
+                "slowJob",
+                "findings",
+                (execution, context) -> new StepBuilder(execution.getStepName(), platform.repository)
+                        .tasklet(
+                                (contribution, chunk) -> {
+                                    contribution.setExitStatus(ExitStatuses.COMPLETED_WITH_DISCREPANCIES);
+                                    return RepeatStatus.FINISHED;
+                                },
+                                new ResourcelessTransactionManager())
+                        .build());
+        List<String> seenByOthers = new ArrayList<>();
+        Job job = conventions
+                .job("slowJob", "Has a listener that takes its time")
+                .listener(new JobExecutionListener() {
+                    @Override
+                    public void afterJob(JobExecution execution) {
+                        seenByOthers.addAll(platform.sql.queryForList(
+                                "SELECT exit_code FROM batch_job_execution WHERE end_time IS NOT NULL", String.class));
+                    }
+                })
+                .start(findings)
+                .next(platform.factory.step("slowJob", new TaskStep("last", context -> 0)))
+                .build();
+
+        platform.run(job);
+
+        assertThat(seenByOthers).containsExactly("COMPLETED_WITH_DISCREPANCIES");
     }
 
     @Test

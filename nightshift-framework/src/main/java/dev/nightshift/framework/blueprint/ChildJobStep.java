@@ -13,6 +13,7 @@ final class ChildJobStep extends JobStep {
 
     private final Job child;
 
+    /** @param operator must run the job on the calling thread, see {@link JobConventions#childJob} */
     ChildJobStep(String name, Job child, JobOperator operator, BatchPlatform platform) {
         super(platform.jobRepository());
         this.child = child;

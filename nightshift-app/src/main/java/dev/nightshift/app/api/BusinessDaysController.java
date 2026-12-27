@@ -19,11 +19,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Read-only: how far the business days have come, and what was found on them. */
 @Tag(name = "Business days", description = "How far a day has come and what was found")
 @RestController
 @RequestMapping("/api/v1/business-days")
 class BusinessDaysController {
 
+    /** The fields of the day and its stores in one flat object. */
     record DayDetails(@JsonUnwrapped Day day, List<StoreDay> stores) {}
 
     private final BusinessDayQueries days;

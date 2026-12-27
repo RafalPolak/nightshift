@@ -20,6 +20,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class BusinessDayQueries {
 
+    /** A business day and how far it has come. */
     public record Day(
             LocalDate businessDate,
             BusinessDayStatus status,
@@ -41,6 +42,7 @@ public class BusinessDayQueries {
             @Nullable BigDecimal shrinkageValue,
             @Nullable Integer discrepancies) {}
 
+    /** A difference that a reconciliation has found. */
     public record DiscrepancyRow(
             ReconType reconType,
             String storeId,
@@ -50,6 +52,7 @@ public class BusinessDayQueries {
             @Nullable BigDecimal actual,
             @Nullable BigDecimal valueAtCost) {}
 
+    /** A record that was set aside, with its place in the source file. */
     public record Reject(
             String sourceFile, long sourcePosition, String reason, String message, String rawText, String jobName) {}
 
@@ -71,6 +74,7 @@ public class BusinessDayQueries {
                 .list();
     }
 
+    /** @throws NotFoundException when the day has never been started */
     public Day get(LocalDate date) {
         return jdbc.sql("SELECT business_date, status, opened_at, closed_at FROM ops.business_day"
                         + " WHERE business_date = :date")
@@ -80,6 +84,7 @@ public class BusinessDayQueries {
                 .orElseThrow(() -> new NotFoundException("Business day " + date + " has not been processed"));
     }
 
+    /** All stores that were expected on a day, in the order of their ids. */
     public List<StoreDay> findStores(LocalDate date) {
         return jdbc.sql("""
                         SELECT d.store_id, s.name, d.status AS delivery, d.note, m.gross_amount,
@@ -92,6 +97,10 @@ public class BusinessDayQueries {
                         ORDER BY d.store_id""").param("date", date).query(StoreDay.class).list();
     }
 
+    /**
+     * @param page starts at 0
+     * @throws NotFoundException when the day has never been started, to tell it from a day without findings
+     */
     public Page<DiscrepancyRow> findDiscrepancies(LocalDate date, int page, int size) {
         get(date);
         List<DiscrepancyRow> rows =
@@ -102,6 +111,10 @@ public class BusinessDayQueries {
         return new Page<>(rows, page, size, count("central.recon_discrepancy", date));
     }
 
+    /**
+     * @param page starts at 0
+     * @throws NotFoundException when the day has never been started, to tell it from a day without rejects
+     */
     public Page<Reject> findRejects(LocalDate date, int page, int size) {
         get(date);
         List<Reject> rows = paged("""

@@ -105,6 +105,7 @@ class StoreFileIntakeJobConfig {
                 .build();
     }
 
+    /** Returns the number of stores that are expected to deliver. */
     private long prepare(RunContext run) {
         List<Store> expected = stores.findActive();
         repository.prepare(run.businessDate(), expected);
@@ -144,6 +145,7 @@ class StoreFileIntakeJobConfig {
                 .build();
     }
 
+    /** Also written when the delivery is not sufficient, because that is when people need it most. */
     private long publishReport(RunContext run, InboxLayout inbox, OutboxLayout outbox) throws IOException {
         BusinessDate date = run.businessDate();
         Completeness completeness = repository.completeness(date);
@@ -159,10 +161,13 @@ class StoreFileIntakeJobConfig {
                 completeness.ratio(),
                 inspections,
                 unknown);
-        AtomicFiles.write(outbox.file("INTAKE", date, "json"), JsonDocuments.write(report));
+        Path file = outbox.file("INTAKE", date, "json");
+        AtomicFiles.write(file, JsonDocuments.write(report));
+        log.info("Published {}: {}", file, completeness.figures());
         return 1;
     }
 
+    /** Usually a store that headquarters has not announced yet, or a directory with a typing error in its name. */
     private static List<String> unknownDirectories(Path day, List<StoreInspection> inspections) throws IOException {
         if (!Files.isDirectory(day)) {
             return List.of();

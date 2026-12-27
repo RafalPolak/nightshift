@@ -26,7 +26,9 @@ continue it.
    `JobOperator.stop` is not used: it writes back a copy it has read earlier, which turns a job that completes at the same
    moment into a stopped one, and it records jobs as stopped while they are still running.
 5. The API has no login. It listens on `127.0.0.1` unless configured otherwise, and refuses changes requested by other
-   websites.
+   websites. Browsers name the origin of a request in `Sec-Fetch-Site`, or in `Origin` where the connection is not secure.
+6. The outcome of a job is saved together with its end. Spring Batch saves the end first and calls the listeners afterwards.
+   Whoever waits for the end through the API would sometimes read `COMPLETED` for a day with discrepancies.
 
 ## Consequences
 

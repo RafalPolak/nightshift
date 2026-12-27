@@ -54,10 +54,12 @@ public record ExportStep<T>(
                 false);
     }
 
+    /** Adds lines at the top, before the names of the columns. */
     public ExportStep<T> withHeader(Function<RunContext, List<String>> newHeader) {
         return new ExportStep<>(name, query, format, target, newHeader, trailer, amounts, check, checksum);
     }
 
+    /** Adds lines at the end, which can use the number of lines and the sums. */
     public ExportStep<T> withTrailer(BiFunction<RunContext, ControlTotals<T>, List<String>> newTrailer) {
         return new ExportStep<>(name, query, format, target, header, newTrailer, amounts, check, checksum);
     }
@@ -69,10 +71,12 @@ public record ExportStep<T>(
         return new ExportStep<>(name, query, format, target, header, trailer, more, check, checksum);
     }
 
+    /** Adds a check that runs when all lines are written. If it throws an exception, the file never appears. */
     public ExportStep<T> checkedBy(Consumer<ControlTotals<T>> newCheck) {
         return new ExportStep<>(name, query, format, target, header, trailer, amounts, newCheck, checksum);
     }
 
+    /** Writes a {@code .sha256} file as well, in the form that {@code sha256sum --check} understands. */
     public ExportStep<T> withChecksum() {
         return new ExportStep<>(name, query, format, target, header, trailer, amounts, check, true);
     }

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Lists the jobs and starts them in the background. */
 @Tag(name = "Jobs", description = "What can be run")
 @RestController
 @RequestMapping("/api/v1/jobs")
@@ -28,6 +29,7 @@ class JobsController {
 
     static final String STARTED_BY = "api";
 
+    /** A job that can be started. */
     record JobInfo(String name, String description) {}
 
     /** @param rerun whether to process a date again that was already completed; may be left out */
@@ -61,6 +63,7 @@ class JobsController {
         return accepted(executions, started.getId());
     }
 
+    /** 202 with the address at which the progress can be followed. The job has only just begun. */
     static ResponseEntity<Execution> accepted(ExecutionQueries executions, long id) {
         return ResponseEntity.accepted()
                 .location(URI.create("/api/v1/executions/" + id))

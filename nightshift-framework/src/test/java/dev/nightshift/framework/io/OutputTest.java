@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import dev.nightshift.framework.io.TableWrite.Match;
 import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunContext;
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -27,6 +28,7 @@ import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 
+/** Everything that is written: SQL, lines of text and files that appear only when they are complete. */
 class OutputTest {
 
     record Price(@Width(5) String itemName, @Width(8) BigDecimal unitPrice) {}
@@ -86,6 +88,21 @@ class OutputTest {
                 .isDirectoryNotContaining(file -> file.toString().endsWith(".part"));
         assertThatThrownBy(() -> AtomicFiles.copy(directory.resolve("missing"), target))
                 .isInstanceOf(UncheckedIOException.class);
+    }
+
+    @Test
+    void aFileThatCouldNotBeCompletedLeavesNoTrace() throws Exception {
+        Path target = Files.writeString(directory.resolve("report.json"), "old");
+
+        assertThatThrownBy(() -> AtomicFiles.publish(target, part -> {
+                    Files.writeString(part, "half");
+                    throw new IOException("disk full");
+                }))
+                .hasMessageContaining("report.json")
+                .hasRootCauseMessage("disk full");
+
+        assertThat(target).hasContent("old");
+        assertThat(directory).isDirectoryNotContaining(file -> file.toString().endsWith(".part"));
     }
 
     @Test

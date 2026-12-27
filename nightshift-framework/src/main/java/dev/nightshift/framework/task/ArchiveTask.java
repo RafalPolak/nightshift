@@ -15,6 +15,8 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Moves the files of a directory into a zip file.
@@ -24,6 +26,7 @@ import java.util.zip.ZipOutputStream;
  */
 public final class ArchiveTask implements Task {
 
+    private static final Logger log = LoggerFactory.getLogger(ArchiveTask.class);
     private static final int BUFFER_SIZE = 1 << 16;
 
     private final Function<RunContext, Path> source;
@@ -35,6 +38,7 @@ public final class ArchiveTask implements Task {
         this.archive = archive;
     }
 
+    /** Returns how many files were moved. A directory that is missing or empty leads to no archive at all. */
     @Override
     public long run(RunContext context) throws IOException {
         Path directory = source.apply(context);
@@ -51,9 +55,11 @@ public final class ArchiveTask implements Task {
             Files.delete(file);
         }
         deleteEmptyDirectories(directory);
+        log.info("Moved {} files of {} to {}", files.size(), directory, target);
         return files.size();
     }
 
+    /** Links are left out: what they point to does not belong to the directory. */
     private static List<Path> filesIn(Path directory) throws IOException {
         if (!Files.isDirectory(directory)) {
             return List.of();
@@ -65,6 +71,7 @@ public final class ArchiveTask implements Task {
         }
     }
 
+    /** The name for the next archive, so that none is ever overwritten. */
     private static Path unusedName(Path wanted) {
         return numbered(wanted, existingArchives(wanted).size() + 1);
     }
@@ -78,11 +85,13 @@ public final class ArchiveTask implements Task {
         return archives;
     }
 
+    /** {@code day.zip} for 1, {@code day-2.zip} for 2 and so on. */
     private static Path numbered(Path first, int number) {
         String name = first.getFileName().toString().replaceFirst("\\.zip$", "");
         return number == 1 ? first : first.resolveSibling(name + "-" + number + ".zip");
     }
 
+    /** Names inside the archive are relative to the directory and use slashes on every system. */
     private static void zip(Path directory, List<Path> files, Path target) throws IOException {
         // Without a buffer, a zip file is written in tiny pieces, which takes long on network drives and in containers.
         try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(target), BUFFER_SIZE);
@@ -96,6 +105,7 @@ public final class ArchiveTask implements Task {
         }
     }
 
+    /** Works from the innermost directory outwards. One that has received a new file in the meantime stays. */
     private static void deleteEmptyDirectories(Path root) throws IOException {
         List<Path> directories;
         try (Stream<Path> paths = Files.walk(root)) {

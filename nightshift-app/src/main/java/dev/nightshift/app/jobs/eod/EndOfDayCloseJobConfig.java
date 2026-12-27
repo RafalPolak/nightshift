@@ -19,6 +19,7 @@ import dev.nightshift.framework.params.BusinessDate;
 import dev.nightshift.framework.params.RunContext;
 import dev.nightshift.framework.task.ArchiveTask;
 import dev.nightshift.framework.task.RestoreTask;
+import java.nio.file.Path;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,7 @@ class EndOfDayCloseJobConfig {
 
     private static final String JOB = "endOfDayCloseJob";
 
+    /** All rejected records of the day, whichever job has found them. */
     private static final String REJECTS = """
             SELECT source_file, source_position, reason, message, raw_text, job_name
             FROM ops.reject_record
@@ -142,14 +144,17 @@ class EndOfDayCloseJobConfig {
                 .build();
     }
 
+    /** A generic step of this job. */
     private Step step(StepBlueprint blueprint) {
         return jobs.step(JOB, blueprint);
     }
 
+    /** A step that runs another job for the same date. */
     private Step child(Job job) {
         return jobs.conventions().childJob(JOB, job, childJobOperator);
     }
 
+    /** A step that records how far the day has come. */
     private Step mark(BusinessDayStatus status, String name) {
         return step(new TaskStep(name, run -> {
             days.moveTo(run.businessDate(), status);
@@ -157,6 +162,7 @@ class EndOfDayCloseJobConfig {
         }));
     }
 
+    /** Days build on each other, so days out of order are pointed out. They are not refused: it may be on purpose. */
     private long openDay(RunContext run) {
         BusinessDate date = run.businessDate();
         List<BusinessDate> unclosed = days.findUnclosedBefore(date);
@@ -171,13 +177,18 @@ class EndOfDayCloseJobConfig {
         return 1;
     }
 
+    /** The same summary twice: as JSON for programs and as Markdown for people. */
     private long publishSummary(RunContext run) {
         DaySummary summary = summaries.summarize(run.businessDate());
-        AtomicFiles.write(outbox.file("EOD_SUMMARY", run.businessDate(), "json"), JsonDocuments.write(summary));
-        AtomicFiles.write(outbox.file("EOD_SUMMARY", run.businessDate(), "md"), DaySummaryDocument.render(summary));
+        Path forPrograms = outbox.file("EOD_SUMMARY", run.businessDate(), "json");
+        Path forPeople = outbox.file("EOD_SUMMARY", run.businessDate(), "md");
+        AtomicFiles.write(forPrograms, JsonDocuments.write(summary));
+        AtomicFiles.write(forPeople, DaySummaryDocument.render(summary));
+        log.info("Published {} and {}", forPrograms, forPeople);
         return 2;
     }
 
+    /** The summary decides whether the day is closed with or without exceptions. */
     private long closeDay(RunContext run) {
         days.moveTo(run.businessDate(), summaries.summarize(run.businessDate()).result());
         return 1;

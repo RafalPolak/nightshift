@@ -16,6 +16,8 @@ class ConsolidationGuard implements Task {
 
     private static final List<String> IMPORTS = List.of("salesImportJob", "inventoryImportJob", "tenderImportJob");
     private static final List<String> RECONCILIATIONS = List.of("salesReconciliationJob", "inventoryReconciliationJob");
+    private static final List<String> REQUIRED =
+            Stream.concat(IMPORTS.stream(), RECONCILIATIONS.stream()).toList();
 
     private final JobHistory history;
     private final JdbcClient jdbc;
@@ -28,17 +30,15 @@ class ConsolidationGuard implements Task {
     /** @throws IllegalStateException when the day must not be posted */
     @Override
     public long run(RunContext context) {
-        Map<String, LastRun> runs = history.lastRuns(
-                context.businessDate(),
-                Stream.concat(IMPORTS.stream(), RECONCILIATIONS.stream()).toList());
-        for (String job :
-                Stream.concat(IMPORTS.stream(), RECONCILIATIONS.stream()).toList()) {
+        Map<String, LastRun> runs = history.lastRuns(context.businessDate(), REQUIRED);
+        for (String job : REQUIRED) {
             LastRun run = runs.get(job);
             if (run == null || run.status() != BatchStatus.COMPLETED) {
                 throw new IllegalStateException(job + " has not completed for " + context.businessDate() + " but is "
                         + (run == null ? "missing" : run.status()));
             }
         }
+        // Executions are numbered in the order in which they start.
         for (String reconciliation : RECONCILIATIONS) {
             for (String dataImport : IMPORTS) {
                 if (runs.get(reconciliation).executionId()

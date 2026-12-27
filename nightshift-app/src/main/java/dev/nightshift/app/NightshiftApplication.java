@@ -6,6 +6,7 @@ import java.util.Arrays;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
+/** The entry point for all three uses: server, single job and generator of example data. */
 @SpringBootApplication
 public class NightshiftApplication {
 

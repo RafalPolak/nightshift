@@ -59,6 +59,7 @@ public final class SampleDataGenerator {
         }
     }
 
+    /** Writes all days in order, because each one continues with the stock of the day before. */
     public void run() {
         writeOpeningStock();
         for (int day = 0; day < options.days(); day++) {
@@ -97,6 +98,7 @@ public final class SampleDataGenerator {
         write(inbox.headquartersFile(FileType.OPENING_STOCK, firstDay), csv(OpeningStockInput.class, lines));
     }
 
+    /** Sales, inventory, tender and finally the manifest, which needs the checksums of the others. */
     private void writeStore(StoreDay day, BusinessDate date, boolean defects) {
         String storeId = day.store.storeId();
         List<Manifest.Entry> files = new ArrayList<>();
@@ -140,6 +142,7 @@ public final class SampleDataGenerator {
         write(inbox.storeFile(FileType.MANIFEST, storeId, date, "json"), manifestLines(manifest));
     }
 
+    /** Defects that concern whole files. A file that is missing or damaged is still announced as it was before. */
     private void applyToFiles(
             String storeId, BusinessDate date, List<Manifest.Entry> files, Path inventoryFile, Path tenderFile) {
         try {
@@ -165,6 +168,7 @@ public final class SampleDataGenerator {
         }
     }
 
+    /** Spreads the bad lines evenly over the file. The first line is the header and stays where it is. */
     private static List<String> withBadLines(String storeId, List<String> lines) {
         List<String> result = new ArrayList<>(lines);
         List<String> bad = PlantedDefects.badSalesLines(storeId, lines.get(1));
@@ -175,6 +179,7 @@ public final class SampleDataGenerator {
         return result;
     }
 
+    /** Store 0003 counts in XML and store 0005 has old tills, and so has every sixth store after them. */
     private static StoreInput store(int number) {
         String name = number <= STORE_NAMES.size() ? STORE_NAMES.get(number - 1) : "Branch " + number;
         return new StoreInput(
@@ -200,6 +205,7 @@ public final class SampleDataGenerator {
         return List.of(records.stream().map(JSON::writeValueAsString).collect(Collectors.joining(",\n ", "[", "]")));
     }
 
+    /** Written by hand to have one file per line, which makes differences between two versions readable. */
     private static List<String> manifestLines(Manifest manifest) {
         String entries = manifest.files().stream()
                 .map(entry -> "    " + JSON.writeValueAsString(entry))

@@ -12,6 +12,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamWriter;
@@ -35,10 +37,13 @@ public final class AtomicFileItemWriter<T> implements ItemStreamWriter<T> {
     public record Frame<T>(
             List<String> header, Function<ControlTotals<T>, List<String>> trailer, Consumer<ControlTotals<T>> check) {
 
+        /** Nothing before or after the lines, and no check. */
         public static <T> Frame<T> none() {
             return new Frame<>(List.of(), totals -> List.of(), totals -> {});
         }
     }
+
+    private static final Logger log = LoggerFactory.getLogger(AtomicFileItemWriter.class);
 
     private final Path target;
     private final Path part;
@@ -69,6 +74,7 @@ public final class AtomicFileItemWriter<T> implements ItemStreamWriter<T> {
         this.inputExhausted = inputExhausted;
     }
 
+    /** Starts a new temporary file. One that an interrupted run has left behind is overwritten. */
     @Override
     public void open(ExecutionContext executionContext) {
         try {
@@ -92,6 +98,7 @@ public final class AtomicFileItemWriter<T> implements ItemStreamWriter<T> {
         }
     }
 
+    /** Completes, checks and publishes the file once all items have been read. Does nothing before that. */
     @Override
     public void update(ExecutionContext executionContext) {
         if (out == null || !inputExhausted.getAsBoolean()) {
@@ -106,11 +113,13 @@ public final class AtomicFileItemWriter<T> implements ItemStreamWriter<T> {
                 publishChecksum();
             }
             Files.move(part, target, StandardCopyOption.ATOMIC_MOVE);
+            log.info("Published {} with {} lines", target, totals.lineCount());
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot publish " + target, e);
         }
     }
 
+    /** Removes the temporary file of a run that has not come to its end. */
     @Override
     public void close() {
         if (out == null) {
@@ -140,6 +149,7 @@ public final class AtomicFileItemWriter<T> implements ItemStreamWriter<T> {
         return out;
     }
 
+    /** A single line feed on every system, so that the same data always gives the same checksum. */
     private static void writeLines(BufferedWriter out, List<String> lines) throws IOException {
         for (String line : lines) {
             out.write(line);

@@ -12,6 +12,7 @@ public final class Summary {
 
     private Summary() {}
 
+    /** Adds up the counts of all given steps. */
     public static String counts(Collection<StepExecution> executions) {
         long read = executions.stream().mapToLong(StepExecution::getReadCount).sum();
         long written =
@@ -23,6 +24,7 @@ public final class Summary {
         return "read=" + read + " written=" + written + " filtered=" + filtered + " skipped=" + skipped;
     }
 
+    /** In seconds with one decimal, or a dash when the start or the end is not known. */
     public static String duration(@Nullable LocalDateTime start, @Nullable LocalDateTime end) {
         if (start == null || end == null) {
             return "-";

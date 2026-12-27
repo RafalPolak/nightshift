@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
@@ -20,6 +22,9 @@ import org.springframework.jdbc.core.namedparam.SqlParameterSource;
  */
 public final class TableWrite<T extends Record> {
 
+    private static final Logger log = LoggerFactory.getLogger(TableWrite.class);
+
+    /** Table and column names become part of the SQL text, so nothing but plain names is let through. */
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z_][a-z0-9_]*(\\.[a-z_][a-z0-9_]*)?");
 
     private final String table;
@@ -41,6 +46,7 @@ public final class TableWrite<T extends Record> {
         this.versionColumn = versionColumn;
     }
 
+    /** Inserts new rows. A row that is already there is an error, reported as a reject of the import. */
     public static <T extends Record> TableWrite<T> insert(String table, Class<T> type) {
         return new TableWrite<>(table, RecordLayout.of(type), List.of(), List.of(), null);
     }
@@ -73,7 +79,11 @@ public final class TableWrite<T extends Record> {
         return new TableWrite<>(table, layout, keyColumns, replaced, column);
     }
 
-    /** Removes the rows declared with {@link #replacing}; does nothing when there are none declared. */
+    /**
+     * Removes the rows declared with {@link #replacing}; does nothing when there are none declared.
+     *
+     * @return how many rows were removed
+     */
     public int clear(NamedParameterJdbcOperations jdbc, RunContext context) {
         if (replaced.isEmpty()) {
             return 0;
@@ -83,9 +93,18 @@ public final class TableWrite<T extends Record> {
                 .collect(Collectors.joining(" AND "));
         MapSqlParameterSource values = new MapSqlParameterSource();
         replaced.forEach(match -> values.addValue(match.column(), match.value().apply(context)));
-        return jdbc.update("DELETE FROM " + table + " WHERE " + condition, values);
+        int removed = jdbc.update("DELETE FROM " + table + " WHERE " + condition, values);
+        if (removed > 0) {
+            log.info("Removed {} rows of an earlier run from {}", removed, table);
+        }
+        return removed;
     }
 
+    /**
+     * Writes all records with one batch of statements.
+     *
+     * @throws EmptyResultDataAccessException when the database reports success but has not written a row
+     */
     public void write(NamedParameterJdbcOperations jdbc, List<? extends T> records) {
         if (records.isEmpty()) {
             return;
@@ -100,6 +119,7 @@ public final class TableWrite<T extends Record> {
         }
     }
 
+    /** The statement for one record, with a named parameter for each column. */
     String sql() {
         List<String> columns = layout.columns();
         String insert = "INSERT INTO " + table + " (" + String.join(", ", columns) + ") VALUES ("
@@ -131,14 +151,17 @@ public final class TableWrite<T extends Record> {
             identifier(column);
         }
 
+        /** Rows of the business date that is processed. */
         public static Match date(String column) {
             return new Match(column, context -> context.businessDate().value());
         }
 
+        /** Rows of the partition that is processed, for example of one store. */
         public static Match key(String column) {
             return new Match(column, RunContext::requireKey);
         }
 
+        /** Rows with a fixed value, for tables that several jobs share. */
         public static Match value(String column, Object value) {
             return new Match(column, context -> value);
         }

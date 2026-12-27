@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
 
+/** The status of a day in the database. */
 @IntegrationTest
 @Transactional
 class BusinessDayIT {

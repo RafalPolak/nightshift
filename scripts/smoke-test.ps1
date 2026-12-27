@@ -8,9 +8,12 @@ param([int] $Port = 18185, [int] $DatabasePort = 15539)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 
+# Only for this test. It takes precedence over a file named .env.
+$password = [Guid]::NewGuid().ToString('N')
 $settings = @{
     COMPOSE_PROJECT_NAME = 'nightshift-smoke'; NIGHTSHIFT_PORT = "$Port"; NIGHTSHIFT_DB_PORT = "$DatabasePort"
     NIGHTSHIFT_DATA_DIR = './runtime/smoke'; NIGHTSHIFT_END_OF_DAY_CRON = '-'
+    NIGHTSHIFT_DB_PASSWORD = $password; GRAFANA_ADMIN_PASSWORD = $password
 }
 $before = @{}
 foreach ($name in $settings.Keys) {

@@ -13,6 +13,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+/** Rules that the compiler cannot check: what may depend on what, and what the application must not use. */
 class ArchitectureTest {
 
     private final JavaClasses classes = new ClassFileImporter()

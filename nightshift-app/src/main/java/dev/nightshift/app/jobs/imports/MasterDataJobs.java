@@ -71,6 +71,7 @@ class MasterDataJobs {
                         .whenPresent()));
     }
 
+    /** Without a file, the step fails or ends as {@code NOOP}, depending on whether the file is optional. */
     private static FileSource headquarters(InboxLayout inbox, FileType type) {
         return date -> {
             Path file = inbox.headquartersFile(type, date);
@@ -78,6 +79,7 @@ class MasterDataJobs {
         };
     }
 
+    /** The time zone is checked here, because Bean Validation has no rule for it. */
     private static Store toStore(StoreInput input, RunContext context) {
         if (!ZoneId.getAvailableZoneIds().contains(input.timezone())) {
             throw new RejectedRecordException("INVALID_TIMEZONE", "Unknown time zone " + input.timezone());

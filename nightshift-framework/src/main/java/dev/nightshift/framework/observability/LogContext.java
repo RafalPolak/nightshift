@@ -26,6 +26,7 @@ public final class LogContext implements AutoCloseable {
         values.forEach(MDC::put);
     }
 
+    /** For lines written between the steps of a job. */
     public static LogContext forJob(JobExecution execution) {
         return new LogContext(jobValues(execution));
     }

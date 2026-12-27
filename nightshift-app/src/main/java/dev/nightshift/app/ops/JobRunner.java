@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.configuration.support.MapJobRegistry;
 import org.springframework.batch.core.job.Job;
 import org.springframework.batch.core.job.JobExecution;
@@ -60,7 +61,9 @@ public class JobRunner implements SmartLifecycle {
     private final Clock clock;
     private final ZoneId zone;
 
-    private @Nullable Run latest;
+    /** Written under the lock of this object, and read without it by those who wait for the end of a run. */
+    private volatile @Nullable Run latest;
+
     private volatile boolean acceptingRuns;
 
     JobRunner(
@@ -116,12 +119,28 @@ public class JobRunner implements SmartLifecycle {
                 () -> rerun
                         ? RunParameters.rerun(date, nextRerun(date))
                         : findLastRun(jobName, date)
-                                .map(JobExecution::getJobParameters)
+                                .map(JobRunner::parametersToContinue)
                                 .orElseGet(() -> RunParameters.forDate(date)),
                 startedBy);
     }
 
-    /** Continues exactly this run, which can also be a rerun. */
+    /** The parameters identify a run, so starting it with the same ones continues it. */
+    private static JobParameters parametersToContinue(JobExecution last) {
+        if (last.getStatus() != BatchStatus.COMPLETED) {
+            log.info(
+                    "Continuing {} after execution {}, which has ended as {}",
+                    last.getJobInstance().getJobName(),
+                    last.getId(),
+                    last.getStatus());
+        }
+        return last.getJobParameters();
+    }
+
+    /**
+     * Continues exactly this run, which can also be a rerun.
+     *
+     * @throws JobRefusedException when it is not the latest run of its date, or the job cannot run now
+     */
     public JobExecution relaunch(long executionId, String startedBy) {
         JobExecution execution = require(executionId);
         String name = execution.getJobInstance().getJobName();
@@ -135,9 +154,14 @@ public class JobRunner implements SmartLifecycle {
         if (job == null) {
             throw new JobRefusedException("There is no job named " + name + " any more");
         }
-        return launch(job, execution::getJobParameters, startedBy);
+        return launch(job, () -> parametersToContinue(require(executionId)), startedBy);
     }
 
+    /**
+     * Acquires the lock, repairs what a crash has left behind, and starts the job on a thread of its own.
+     *
+     * @param parameters asked for only when the lock is held, because a run that has just ended may change the answer
+     */
     private synchronized JobExecution launch(Job job, Supplier<JobParameters> parameters, String startedBy) {
         if (!acceptingRuns) {
             throw new JobRefusedException("The application is shutting down");
@@ -218,6 +242,7 @@ public class JobRunner implements SmartLifecycle {
         if (!require(executionId).isRunning()) {
             throw new JobRefusedException("Execution " + executionId + " is not running");
         }
+        log.info("Asked execution {} to stop at its next checkpoint", executionId);
         stopAll();
     }
 
@@ -240,6 +265,7 @@ public class JobRunner implements SmartLifecycle {
         return require(execution.getId());
     }
 
+    /** Reads an execution with all its steps, as it is in the database now. */
     private JobExecution require(long executionId) {
         JobExecution execution = repository.getJobExecution(executionId);
         if (execution == null) {
@@ -255,6 +281,7 @@ public class JobRunner implements SmartLifecycle {
         return latest;
     }
 
+    /** What is recorded as running. Whether it really is, only the lock can tell. */
     private List<JobExecution> findRunning() {
         return jdbc
                 .sql("SELECT job_execution_id FROM batch.batch_job_execution"
@@ -266,6 +293,7 @@ public class JobRunner implements SmartLifecycle {
                 .toList();
     }
 
+    /** The latest run of a job for a date, reruns included. */
     private Optional<JobExecution> findLastRun(String jobName, BusinessDate date) {
         return jdbc.sql("""
                         SELECT e.job_execution_id
@@ -291,9 +319,9 @@ public class JobRunner implements SmartLifecycle {
                           AND d.parameter_value = :date""").param("date", date.toString()).query(Long.class).single();
     }
 
-    // ---- lifecycle
-    // ---------------------------------------------------------------------------------------------------
+    // ---- lifecycle ----
 
+    /** Called by Spring when the application is ready. */
     @Override
     public void start() {
         acceptingRuns = true;
@@ -337,8 +365,8 @@ public class JobRunner implements SmartLifecycle {
             this.held = held;
         }
 
+        /** The lock is released by the thread of the job, however the job ends. */
         private void execute(Runnable jobRun) {
-            started = true;
             Thread.ofPlatform().name("job-run").start(() -> {
                 try {
                     jobRun.run();
@@ -346,18 +374,22 @@ public class JobRunner implements SmartLifecycle {
                     end();
                 }
             });
+            // Only now: if the thread cannot be started, the lock has to be released by the caller.
+            started = true;
         }
 
         private boolean isRunning() {
             return ended.getCount() > 0;
         }
 
+        /** For requests that were refused after the lock had been acquired. */
         private void releaseUnlessStarted() {
             if (!started) {
                 end();
             }
         }
 
+        /** Frees the lock first and then lets those go on who wait for the end, so that they can start the next job. */
         private void end() {
             try {
                 held.release();

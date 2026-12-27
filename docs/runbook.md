@@ -10,6 +10,7 @@ be sent from [Swagger UI](http://localhost:8085/swagger-ui.html).
 | A day is not closed | [Find the reason](#find-the-reason), then [continue](#continue-a-failed-day) |
 | A file arrives late or in a new version | [Process a day again](#process-a-day-again) |
 | A file in the quarantine is right after all | [Release a file from the quarantine](#release-a-file-from-the-quarantine) |
+| What is it doing right now? | [Follow a run in the log](#follow-a-run-in-the-log) |
 | Something is running that should not | [Stop a run](#stop-a-run) |
 | The computer or the database has crashed | [After a crash](#after-a-crash) |
 
@@ -60,7 +61,8 @@ The reason starts with the way to the problem, for example `load: 0003:` for the
 |---|---|---|
 | `No input file found for step stores …` | Headquarters has not delivered | Put the file into the inbox, [continue](#continue-a-failed-day) |
 | `The delivery is not sufficient, 12 of 18 files are usable …` | Too many files are missing or unusable. `INTAKE_*.json` lists them | Wait for the files, [continue](#continue-a-failed-day). Or [accept fewer](#allow-more-than-usual-once) |
-| `More than 100 records are unusable …` | The file is probably broken. An example follows | Get a new file, [rerun](#process-a-day-again). Or [accept more](#allow-more-than-usual-once) |
+| `More than 100 records are unusable …` | The file is probably broken. An example follows. Continuing does not help, because the limit applies to the file | Get a new file, [rerun](#process-a-day-again). Or [accept more](#allow-more-than-usual-once) |
+| `… is damaged and cannot give back …` | An archive of the day cannot be read any more | Put the named file into the inbox, for example from a backup. Files in the inbox are not taken from the archive. Then [continue](#continue-a-failed-day) |
 | `… has changed since it was approved` | A file was replaced after its check | [Rerun](#process-a-day-again) |
 | `… had already completed for … before …` | Somebody has run one of the jobs of this day on its own before | [Rerun](#process-a-day-again) |
 | `The journal does not balance …` | Usually an account is missing in the table `central.ledger_account` | Add it, [continue](#continue-a-failed-day) |
@@ -72,6 +74,29 @@ If that is not enough, the log has the complete errors. This prints the warnings
 docker compose logs --since 24h --no-log-prefix nightshift | Select-String '^{' | ForEach-Object { $_.Line | ConvertFrom-Json } |
     Where-Object { $_.log.level -ne 'INFO' } | ForEach-Object { "$($_.'@timestamp') $($_.log.level) $($_.message)" }
 ```
+
+## Follow a run in the log
+
+```powershell
+docker compose logs -f --no-log-prefix nightshift | Select-String '^{' | ForEach-Object { $_.Line | ConvertFrom-Json } |
+    ForEach-Object { "$($_.'@timestamp') $($_.log.level) $($_.message)" }
+```
+
+| Line | Meaning |
+|---|---|
+| `endOfDayCloseJob started [exec=57 date=2026-12-17] {rerun=1, startedBy=api}` | A job begins. `startedBy` is `api`, `schedule` or `command line` |
+| `Continuing endOfDayCloseJob after execution 57, which has ended as FAILED` | The start continues an earlier run |
+| `Continuing SALES_0003_20261217.csv after the last checkpoint` | An import goes on where it was interrupted |
+| `salesImportJob.load COMPLETED_WITH_SKIPS 0.5s read=4243 written=4180 filtered=51 skipped=12` | A step has ended. *Filtered* records were left out on purpose, *skipped* ones were rejected |
+| `Business day 2026-12-17 is now IMPORTED` | The day has reached its next status |
+| `Store 0004 is LATE: …`, `Copied … to the quarantine: …` | Something is wrong with a delivery |
+| `Repetition 1 after a temporary error: …` | The database has refused a write for a moment. A few are harmless, many are not |
+| `Removed 703 rows of an earlier run from staging.sales_line` | A rerun replaces its results |
+| `Published …`, `Moved 27 files of … to …`, `Restored 27 files from …` | What has happened to files |
+| `Refused a request: …` | Somebody has asked the API for something that is not possible at the moment |
+
+Every line of a job has its execution, date and step as fields, and those of an import also the store. To see each rejected
+record as well, set `LOGGING_LEVEL_DEV_NIGHTSHIFT: DEBUG` in [`compose.override.yaml`](#change-settings).
 
 ## Continue a failed day
 
@@ -207,6 +232,22 @@ services:
 
 Changes take effect with `docker compose up -d`.
 
+### Change a password
+
+A database keeps the password it was created with, so changing `.env` alone locks the application out. Set the new one in
+the database first. This asks for it:
+
+```powershell
+docker compose exec postgres psql -U nightshift -c '\password'
+```
+
+Then write the same password into `.env` as `NIGHTSHIFT_DB_PASSWORD`, and run `docker compose up -d`. The password for Grafana
+is changed in Grafana itself, in the profile of the user `admin`.
+
+**After an update from a version with default passwords,** the database still has the password `nightshift`. Create `.env`
+with `scripts/create-env`, set `NIGHTSHIFT_DB_PASSWORD=nightshift` in it, start the system, and then change the password as
+described above.
+
 ## Back up and restore
 
 The database and the directory `runtime\data` belong together, so back up both while no job is running:
@@ -243,4 +284,4 @@ These expressions for Prometheus are worth an alert:
 `outbox` and `quarantine`. The health check at `/actuator/health` reports when the disk is nearly full.
 
 **Who can use it:** the API has no login. Do not make it reachable from other computers without putting something in
-front of it that has one.
+front of it that has one. [Security](architecture.md#security) lists what Nightshift is protected against and what not.

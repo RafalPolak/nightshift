@@ -10,6 +10,7 @@ public final class SampleDataCommand {
 
     private SampleDataCommand() {}
 
+    /** @throws IllegalArgumentException when an option is unknown or makes no sense */
     public static void run(String... args) {
         SampleDataOptions options = SampleDataOptions.parse(args);
         new SampleDataGenerator(options).run();

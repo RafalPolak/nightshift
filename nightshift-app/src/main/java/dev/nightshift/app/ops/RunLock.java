@@ -52,8 +52,10 @@ class RunLock {
         }
     }
 
+    /** The acquired lock. Whoever has it must release it, otherwise its connection is missing in the pool. */
     record Held(Connection connection) {
 
+        /** @throws UncategorizedSQLException when the connection was lost, and the lock with it */
         void release() {
             try (connection) {
                 call(connection, "SELECT pg_advisory_unlock(" + KEY + ")");

@@ -19,12 +19,15 @@ import org.jspecify.annotations.Nullable;
  */
 final class FieldValues {
 
+    /** Java itself would also accept a plus sign and the digits of other scripts. */
+    private static final Pattern INTEGER = Pattern.compile("-?\\d{1,19}");
+
     private static final Pattern DECIMAL = Pattern.compile("-?\\d{1,30}(\\.\\d{1,10})?");
 
     private static final Map<Class<?>, Function<String, Object>> PARSERS = Map.of(
             String.class, text -> text,
-            Integer.class, Integer::valueOf,
-            Long.class, Long::valueOf,
+            Integer.class, text -> Integer.valueOf(requireInteger(text)),
+            Long.class, text -> Long.valueOf(requireInteger(text)),
             Boolean.class, FieldValues::parseBoolean,
             BigDecimal.class, FieldValues::parseDecimal,
             LocalDate.class, LocalDate::parse,
@@ -36,10 +39,12 @@ final class FieldValues {
 
     private FieldValues() {}
 
+    /** Whether a record component of this type can be read, written and stored. */
     static boolean supports(Class<?> type) {
         return type.isEnum() || PARSERS.containsKey(WRAPPERS.getOrDefault(type, type));
     }
 
+    /** Whether values of this type are aligned to the right in files of fixed width. */
     static boolean isNumeric(Class<?> type) {
         return Number.class.isAssignableFrom(WRAPPERS.getOrDefault(type, type));
     }
@@ -56,6 +61,7 @@ final class FieldValues {
         return PARSERS.get(WRAPPERS.getOrDefault(type, type)).apply(text);
     }
 
+    /** The text of a value as it appears in files. A missing value becomes empty text. */
     static String format(@Nullable Object value) {
         return switch (value) {
             case null -> "";
@@ -81,6 +87,13 @@ final class FieldValues {
             case "false" -> false;
             default -> throw new IllegalArgumentException("neither true nor false");
         };
+    }
+
+    private static String requireInteger(String text) {
+        if (!INTEGER.matcher(text).matches()) {
+            throw new NumberFormatException("not a whole number");
+        }
+        return text;
     }
 
     private static Object parseDecimal(String text) {

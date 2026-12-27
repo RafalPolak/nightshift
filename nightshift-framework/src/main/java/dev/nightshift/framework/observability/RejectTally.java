@@ -10,6 +10,7 @@ public final class RejectTally {
 
     private final Map<Long, Map<String, Long>> countsByJobExecution = new ConcurrentHashMap<>();
 
+    /** Called by partitions at the same time. */
     public void add(long jobExecutionId, String reason) {
         countsByJobExecution
                 .computeIfAbsent(jobExecutionId, id -> new ConcurrentHashMap<>())

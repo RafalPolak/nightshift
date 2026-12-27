@@ -15,10 +15,12 @@ public enum InventoryFormat {
         this.fileFormat = fileFormat;
     }
 
+    /** Extension of the file name, which tells the formats apart. */
     public String extension() {
         return extension;
     }
 
+    /** How files of this format are read. */
     public FileFormat fileFormat() {
         return fileFormat;
     }

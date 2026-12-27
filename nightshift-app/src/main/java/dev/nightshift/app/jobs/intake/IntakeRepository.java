@@ -51,6 +51,7 @@ class IntakeRepository {
         }
     }
 
+    /** Records the findings about one store. {@link #prepare} must have noted the store before. */
     void save(BusinessDate date, StoreInspection inspection) {
         jdbc.sql("""
                         UPDATE ops.store_day_status SET status = :status, note = :note
@@ -93,6 +94,7 @@ class IntakeRepository {
                 .optional();
     }
 
+    /** Counts files and not stores, because each file is imported on its own. */
     Completeness completeness(BusinessDate date) {
         return jdbc.sql("""
                         SELECT (SELECT count(*) FROM ops.store_day_status WHERE business_date = :date) * :perStore

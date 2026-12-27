@@ -17,6 +17,7 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 
+/** Posting a day: correct figures, safe repetition, and the days that must be refused. */
 @IntegrationTest
 class ConsolidationIT {
 

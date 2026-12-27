@@ -14,6 +14,7 @@ import org.springframework.batch.core.job.parameters.InvalidJobParametersExcepti
 import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 
+/** The parameters that identify a run. */
 class ParametersTest {
 
     private static final BusinessDate DAY = BusinessDate.of("2026-12-07");

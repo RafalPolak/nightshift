@@ -37,11 +37,12 @@ public final class BusinessDateParametersValidator implements JobParametersValid
         for (JobParameter<?> parameter : parameters.getIdentifyingParameters()) {
             if (!IDENTIFYING.contains(parameter.name())) {
                 throw new InvalidJobParametersException("Job parameter '" + parameter.name()
-                        + "' must not be identifying; only " + "businessDate and rerun are");
+                        + "' must not be identifying; only businessDate and rerun are");
             }
         }
     }
 
+    /** Checks that a parameter has the right type and counts towards the identity of the run. */
     private static void requireIdentifying(JobParameter<?> parameter, Class<?> type)
             throws InvalidJobParametersException {
         if (!type.isInstance(parameter.value())) {

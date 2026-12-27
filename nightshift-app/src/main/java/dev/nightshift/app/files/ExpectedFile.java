@@ -9,6 +9,7 @@ import java.util.List;
 /** A file a store has to deliver every business day, in the format agreed with that store. */
 public record ExpectedFile(FileType type, Path path, FileFormat format, Class<? extends Record> recordType) {
 
+    /** The three files of a store. The manifest is not among them, because it describes the others. */
     public static List<ExpectedFile> of(Store store, BusinessDate date, InboxLayout inbox) {
         String id = store.storeId();
         return List.of(
@@ -34,6 +35,7 @@ public record ExpectedFile(FileType type, Path path, FileFormat format, Class<? 
                         TenderInput.class));
     }
 
+    /** The file name as it must appear in the manifest. */
     public String name() {
         return path.getFileName().toString();
     }

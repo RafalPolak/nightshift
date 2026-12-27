@@ -3,7 +3,6 @@ package dev.nightshift.framework.observability;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,10 +13,8 @@ import org.springframework.batch.core.listener.JobExecutionListener;
 import org.springframework.batch.core.step.StepExecution;
 
 /**
- * Closes a job with one summary line, and with an exit status that takes all steps into account.
- *
- * <p>Spring Batch copies the exit status of the last step. Rejected records in the first of three steps would not be
- * visible on the job.
+ * Opens a job with one line that says what is about to run, and closes it with a summary line and metrics. The outcome in
+ * the summary comes from {@link JobOutcome}.
  */
 public final class JobOutcomeListener implements JobExecutionListener {
 
@@ -31,26 +28,32 @@ public final class JobOutcomeListener implements JobExecutionListener {
         this.meters = meters;
     }
 
+    /** Names all parameters except the date, for example who has started the job and the number of a rerun. */
+    @Override
+    public void beforeJob(JobExecution execution) {
+        String parameters = execution.getJobParameters().parameters().stream()
+                .filter(parameter -> !parameter.name().equals(LogContext.BUSINESS_DATE))
+                .map(parameter -> parameter.name() + "=" + parameter.value())
+                .sorted()
+                .collect(Collectors.joining(", "));
+        log.info(
+                "{} started {}{}",
+                execution.getJobInstance().getJobName(),
+                run(execution),
+                parameters.isEmpty() ? "" : " {" + parameters + "}");
+    }
+
     @Override
     public void afterJob(JobExecution execution) {
         String job = execution.getJobInstance().getJobName();
-        // Partitions are already included in the counts of their step.
-        List<StepExecution> steps = execution.getStepExecutions().stream()
-                .filter(step -> !step.getStepName().contains(StepNames.PARTITION_SEPARATOR))
-                .toList();
-
-        if (execution.getStatus() == BatchStatus.COMPLETED && !steps.isEmpty()) {
-            execution.setExitStatus(combine(steps));
-        }
-
+        List<StepExecution> steps = JobOutcome.stepsOf(execution);
         Map<String, Long> reasons = rejects.remove(execution.getId());
         steps.stream()
                 .filter(step -> hasCode(step, ExitStatuses.COMPLETED_WITH_DISCREPANCIES) && step.getWriteCount() > 0)
                 .forEach(step ->
                         meters.counter("nightshift.discrepancies", "job", job).increment(step.getWriteCount()));
 
-        String line = job + " " + execution.getExitStatus().getExitCode() + " [exec=" + execution.getId() + " date="
-                + execution.getJobParameters().getLocalDate(LogContext.BUSINESS_DATE) + "] "
+        String line = job + " " + execution.getExitStatus().getExitCode() + " " + run(execution) + " "
                 + Summary.duration(execution.getStartTime(), execution.getEndTime()) + " " + Summary.counts(steps)
                 + (reasons.isEmpty() ? "" : " " + reasons);
         if (execution.getStatus() == BatchStatus.COMPLETED) {
@@ -65,16 +68,10 @@ public final class JobOutcomeListener implements JobExecutionListener {
         }
     }
 
-    private static ExitStatus combine(List<StepExecution> steps) {
-        Set<String> codes =
-                steps.stream().map(step -> step.getExitStatus().getExitCode()).collect(Collectors.toSet());
-        if (codes.contains(ExitStatuses.COMPLETED_WITH_DISCREPANCIES.getExitCode())) {
-            return ExitStatuses.COMPLETED_WITH_DISCREPANCIES;
-        }
-        if (codes.contains(ExitStatuses.COMPLETED_WITH_SKIPS.getExitCode())) {
-            return ExitStatuses.COMPLETED_WITH_SKIPS;
-        }
-        return codes.equals(Set.of(ExitStatus.NOOP.getExitCode())) ? ExitStatus.NOOP : ExitStatus.COMPLETED;
+    /** Identifies a run the same way in its first and its last line, so that both are found with one search. */
+    private static String run(JobExecution execution) {
+        return "[exec=" + execution.getId() + " date="
+                + execution.getJobParameters().getLocalDate(LogContext.BUSINESS_DATE) + "]";
     }
 
     private static boolean hasCode(StepExecution step, ExitStatus status) {

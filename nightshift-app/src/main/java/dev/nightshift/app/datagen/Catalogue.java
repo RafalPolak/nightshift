@@ -57,6 +57,7 @@ final class Catalogue {
 
     private final List<ProductInput> products = new ArrayList<>();
 
+    /** The same seed always gives the same prices. */
     Catalogue(long seed) {
         Random random = new Random(seed);
         for (Category category : CATEGORIES) {

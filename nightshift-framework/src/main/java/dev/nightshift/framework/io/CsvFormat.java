@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.batch.infrastructure.item.ItemStreamReader;
 import org.springframework.batch.infrastructure.item.file.transform.DelimitedLineTokenizer;
 
+/** Values separated by a character. Quotes work as usual, but a record cannot span several lines. */
 record CsvFormat(char delimiter) implements FileFormat {
 
     @Override

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
+/** The metrics of the latest day, and the endpoints that are exposed. */
 @IntegrationTest
 class DayMetricsIT {
 

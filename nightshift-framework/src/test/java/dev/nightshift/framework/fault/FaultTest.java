@@ -32,6 +32,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.TransientDataAccessResourceException;
 
+/** Rejects, limits and repetitions on their own, without a database. */
 class FaultTest {
 
     private static final RejectSink.Scope SCOPE =
@@ -63,7 +64,7 @@ class FaultTest {
 
     @Test
     void skipsOnlyBadRecordsAndOnlyUpToTheLimit() {
-        RejectSkipPolicy policy = new RejectSkipPolicy(2);
+        RejectSkipPolicy policy = new RejectSkipPolicy(2, () -> 0);
         RejectedRecordException bad = new RejectedRecordException("X", "x");
 
         assertThat(policy.shouldSkip(bad, 1)).isTrue();
@@ -77,6 +78,30 @@ class FaultTest {
         assertThatThrownBy(() -> policy.shouldSkip(
                         new DuplicateKeyException("SQL [INSERT ...]", new SQLException("duplicate\nKey: id=1")), 2))
                 .hasMessage("More than 2 records are unusable, the last one because: duplicate; id=1");
+    }
+
+    @Test
+    void rejectsOfEarlierAttemptsCountTowardsTheLimit() {
+        ExecutionContext checkpoint = new ExecutionContext();
+        collector.open(checkpoint);
+        collector.onSkipInProcess(raw(3, "x"), new RejectedRecordException("X", "x"));
+        collector.update(checkpoint);
+        collector.onSkipInProcess(raw(4, "y"), new RejectedRecordException("X", "x"));
+        collector.update(checkpoint);
+        assertThat(collector.rejectedBefore())
+                .as("those of this attempt are counted by Spring Batch")
+                .isZero();
+
+        RejectCollector<String> restarted =
+                new RejectCollector<>(sink, SCOPE, "a.csv", 43, tally, new SimpleMeterRegistry());
+        restarted.open(checkpoint);
+
+        assertThat(restarted.rejectedBefore()).isEqualTo(2);
+        RejectSkipPolicy policy = new RejectSkipPolicy(3, restarted::rejectedBefore);
+        RejectedRecordException bad = new RejectedRecordException("X", "x");
+        assertThat(policy.shouldSkip(bad, 0)).isTrue();
+        assertThat(policy.shouldSkip(bad, -1)).as("only the kind is asked for").isTrue();
+        assertThatThrownBy(() -> policy.shouldSkip(bad, 1)).hasMessageStartingWith("More than 3 records are unusable");
     }
 
     @Test

@@ -12,6 +12,7 @@ import org.jspecify.annotations.Nullable;
 public record InputFile(
         String key, Path path, FileFormat format, @Nullable String sha256) {
 
+    /** For files that nobody has checked before, such as those from headquarters. */
     public InputFile(String key, Path path, FileFormat format) {
         this(key, path, format, null);
     }

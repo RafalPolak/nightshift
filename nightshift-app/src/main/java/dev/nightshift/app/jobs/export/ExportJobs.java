@@ -83,6 +83,7 @@ class ExportJobs {
         return List.of("H" + date + "EUR" + "NS-" + date);
     }
 
+    /** Number of lines, sum of debit and sum of credit, so that the receiver can check that nothing is missing. */
     private static List<String> trailer(RunContext run, ControlTotals<JournalLine> totals) {
         return List.of(String.format(
                 Locale.ROOT,
@@ -92,6 +93,10 @@ class ExportJobs {
                 plain(totals.sum("credit"))));
     }
 
+    /**
+     * @throws IllegalStateException when debit and credit differ, or there is nothing to export. The file is not
+     *     published then
+     */
     private static void requireBalance(ControlTotals<JournalLine> totals) {
         if (totals.lineCount() == 0) {
             throw new IllegalStateException("There is nothing to export. Has the day been posted?");

@@ -10,11 +10,13 @@ public final class SqlTask implements Task {
     private final NamedParameterJdbcOperations jdbc;
     private final List<String> statements;
 
+    /** @param statements run in this order; if one fails, none of them has an effect */
     public SqlTask(NamedParameterJdbcOperations jdbc, String... statements) {
         this.jdbc = jdbc;
         this.statements = List.of(statements);
     }
 
+    /** Returns how many rows all statements together have changed. */
     @Override
     public long run(RunContext context) {
         long rows = 0;

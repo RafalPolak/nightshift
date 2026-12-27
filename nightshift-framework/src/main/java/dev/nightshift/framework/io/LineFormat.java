@@ -12,8 +12,10 @@ public interface LineFormat<T> {
         return null;
     }
 
+    /** The line without its line end. */
     String line(T item);
 
+    /** Comma-separated values with a header line. Column names are the names of the components. */
     static <T extends Record> LineFormat<T> csv(Class<T> type) {
         RecordLayout<T> layout = RecordLayout.of(type);
         return new LineFormat<>() {
@@ -54,6 +56,7 @@ public interface LineFormat<T> {
         };
     }
 
+    /** Quotes a value only if it would otherwise break the line apart. */
     private static String quoted(String value) {
         boolean special = value.chars().anyMatch(c -> c == ',' || c == '"' || c == '\n' || c == '\r');
         return special ? '"' + value.replace("\"", "\"\"") + '"' : value;

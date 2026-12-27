@@ -20,11 +20,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Shows runs, continues failed ones and stops running ones. */
 @Tag(name = "Executions", description = "What is running or has run")
 @RestController
 @RequestMapping("/api/v1/executions")
 class ExecutionsController {
 
+    /** The fields of the execution and its steps in one flat object. */
     record ExecutionDetails(@JsonUnwrapped Execution execution, List<Step> steps) {}
 
     private final JobRunner runner;

@@ -83,6 +83,7 @@ final class PlantedDefects {
         };
     }
 
+    /** A copy of the line with one field replaced. */
     private static String with(String[] fields, int index, String value) {
         String[] changed = fields.clone();
         // A transaction id of their own keeps these lines from being duplicates of the line they are made from.

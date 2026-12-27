@@ -8,15 +8,20 @@
 set -euo pipefail
 
 date="${1:?Usage: run-eod.sh <yyyy-mm-dd> [--rerun]}"
-rerun=false
-[ "${2:-}" = "--rerun" ] && rerun=true
+[[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Not a date like 2026-12-17: $date" >&2; exit 2; }
+case "${2:-}" in
+  "") rerun=false ;;
+  --rerun) rerun=true ;;
+  *) echo "Unknown option: $2" >&2; exit 2 ;;
+esac
 api="http://127.0.0.1:${NIGHTSHIFT_PORT:-8085}/api/v1"
 
 # Reads a field of an answer that contains it only once: a text in quotes, or a number, true, false or null.
 field() { sed -nE "s/.*\"$1\" ?: ?(\"([^\"]*)\"|([^\",}]+)).*/\\2\\3/p" | head -n 1; }
 
 answer="$(curl -sS -X POST "$api/jobs/endOfDayCloseJob/executions" -H 'Content-Type: application/json' \
-  -d "{\"businessDate\":\"$date\",\"rerun\":$rerun}")"
+  -d "{\"businessDate\":\"$date\",\"rerun\":$rerun}")" \
+  || { echo "Not started: the application cannot be reached at $api" >&2; exit 2; }
 id="$(field id <<<"$answer")"
 if [ -z "$id" ]; then
   echo "Not started: $(field detail <<<"$answer")" >&2

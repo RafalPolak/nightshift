@@ -6,12 +6,16 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** Keeps the status of business days. */
+/** Keeps the status of business days. Every change is logged, so the log shows how a day has progressed. */
 @Repository
 public class BusinessDayRepository {
+
+    private static final Logger log = LoggerFactory.getLogger(BusinessDayRepository.class);
 
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -21,6 +25,7 @@ public class BusinessDayRepository {
         this.clock = clock;
     }
 
+    /** The status of a day, or nothing when it has never been started. */
     public Optional<BusinessDayStatus> findStatus(BusinessDate date) {
         return jdbc.sql("SELECT status FROM ops.business_day WHERE business_date = :date")
                 .param("date", date.value())
@@ -68,6 +73,7 @@ public class BusinessDayRepository {
                 .param("date", date.value())
                 .param("now", OffsetDateTime.now(clock))
                 .update();
+        log.info("Business day {} is open", date);
     }
 
     /**
@@ -92,5 +98,6 @@ public class BusinessDayRepository {
             String current = findStatus(date).map(Enum::name).orElse("not opened");
             throw new IllegalStateException("Business day " + date + " cannot become " + next + ", it is " + current);
         }
+        log.info("Business day {} is now {}", date, next);
     }
 }

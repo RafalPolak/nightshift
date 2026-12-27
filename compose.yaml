@@ -4,7 +4,8 @@
 #   docker compose --profile observability up -d --build     the same with Prometheus and Grafana
 #   docker compose --profile tools up -d                     adds a web interface for the database
 #
-# Ports, passwords and the schedule can be changed in a file named .env, see .env.example.
+# Passwords, ports and the schedule are set in a file named .env. There are no default passwords: scripts/create-env
+# (.ps1 or .sh) creates the file with random ones.
 name: nightshift
 
 services:
@@ -13,7 +14,7 @@ services:
     environment:
       POSTGRES_DB: nightshift
       POSTGRES_USER: nightshift
-      POSTGRES_PASSWORD: ${NIGHTSHIFT_DB_PASSWORD:-nightshift}
+      POSTGRES_PASSWORD: ${NIGHTSHIFT_DB_PASSWORD:?is missing, run scripts/create-env first}
     volumes:
       - postgres-data:/var/lib/postgresql
     ports:
@@ -56,7 +57,7 @@ services:
     environment:
       NIGHTSHIFT_DB_URL: jdbc:postgresql://postgres:5432/nightshift
       NIGHTSHIFT_DB_USER: nightshift
-      NIGHTSHIFT_DB_PASSWORD: ${NIGHTSHIFT_DB_PASSWORD:-nightshift}
+      NIGHTSHIFT_DB_PASSWORD: ${NIGHTSHIFT_DB_PASSWORD:?is missing, run scripts/create-env first}
       NIGHTSHIFT_END_OF_DAY_CRON: ${NIGHTSHIFT_END_OF_DAY_CRON:--}
     volumes:
       - ${NIGHTSHIFT_DATA_DIR:-./runtime/data}:/data
@@ -93,7 +94,7 @@ services:
     image: grafana/grafana:13.4.1
     profiles: [observability]
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-nightshift}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?is missing, run scripts/create-env first}
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_USERS_DEFAULT_THEME: dark

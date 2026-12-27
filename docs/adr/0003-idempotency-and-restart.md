@@ -32,8 +32,11 @@ run a job again without creating duplicates or losing rows. There are two differ
 6. The mark contains the sha256 of the input file. A restart is refused when the file has changed, because continuing
    in the middle of a different file would mix the two. Files of stores must also have the sha256 that the intake has
    approved, so a corrected file always needs a rerun.
-7. Jobs have no `JobParametersIncrementer`, and identifying parameters other than these two are refused.
-8. `ops.file_registry` stores the sha256 of every accepted file. A sales file that arrives twice is recognised by its
+7. The number of rejected records is saved with the checkpoint, and the limit applies to all attempts together. Spring
+   Batch counts from zero again after a restart, so a schedule that continues a failed day every hour would let any broken
+   file in, one portion after the other.
+8. Jobs have no `JobParametersIncrementer`, and identifying parameters other than these two are refused.
+9. `ops.file_registry` stores the sha256 of every accepted file. A sales file that arrives twice is recognised by its
    content and ignored. This works for sales only, whose transaction ids never repeat: a store that stays closed for two
    days rightly sends the same stock count and an empty tender file twice.
 

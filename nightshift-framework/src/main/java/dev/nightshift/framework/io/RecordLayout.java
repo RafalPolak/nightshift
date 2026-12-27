@@ -30,6 +30,9 @@ public final class RecordLayout<T extends Record> {
         this.constructor = constructor;
     }
 
+    /**
+     * @throws IllegalArgumentException when a component has a type that cannot be converted, see {@link FieldValues}
+     */
     public static <T extends Record> RecordLayout<T> of(Class<T> type) {
         RecordComponent[] components = type.getRecordComponents();
         List<Field> fields = Arrays.stream(components)
@@ -46,10 +49,12 @@ public final class RecordLayout<T extends Record> {
         }
     }
 
+    /** Names of the fields in files, in the order of the components. */
     public List<String> names() {
         return fields.stream().map(Field::name).toList();
     }
 
+    /** Names of the columns in tables, in the order of the components. */
     public List<String> columns() {
         return fields.stream().map(Field::column).toList();
     }
@@ -113,10 +118,15 @@ public final class RecordLayout<T extends Record> {
         return "INVALID_" + snakeCase(fieldName).toUpperCase(Locale.ROOT);
     }
 
+    /** {@code unitPrice} becomes {@code unit_price}. */
     private static String snakeCase(String name) {
         return name.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * One component. The reflective lookups are done once, because {@link #get} is called for every value of every
+     * record.
+     */
     private record Field(String name, String column, Class<?> type, int width, Method accessor) {
 
         static Field of(Class<?> owner, RecordComponent component) {

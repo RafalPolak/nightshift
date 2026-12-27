@@ -29,6 +29,7 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.util.FileSystemUtils;
 
+/** Judges deliveries with every kind of defect a store could send. */
 @IntegrationTest
 class IntakeIT {
 
@@ -143,6 +144,10 @@ class IntakeIT {
                         "businessDate is missing",
                         test -> Files.writeString(test.manifestFile(), "{\"storeId\":\"0001\",\"files\":[]}")),
                 delivery("QUARANTINED", "belongs to store 0002", test -> test.changeManifest("\"0001\"", "\"0002\"")),
+                delivery(
+                        "QUARANTINED",
+                        "belongs to store 0002 ERROR all is lost on",
+                        test -> test.changeManifest("\"0001\"", "\"0002\\r\\nERROR\\tall is lost\"")),
                 delivery("QUARANTINED", "on 2026-12-16", test -> test.changeManifest("2026-12-17\"", "2026-12-16\"")),
                 delivery(
                         "QUARANTINED",
@@ -180,6 +185,10 @@ class IntakeIT {
                         "Same content as SALES_0001_20261216.csv",
                         test -> test.replaceSales(Files.readAllLines(
                                 test.scenario.inbox.storeFile(FileType.SALES, "0001", DAY_1, "csv")))),
+                delivery(
+                        "QUARANTINED",
+                        "TENDER_0001_20261217.json: The manifest announces this file as INVENTORY and not as TENDER",
+                        test -> test.changeManifest("\"TENDER\"", "\"INVENTORY\"")),
                 delivery("VALIDATED", "", IntakeIT::repeatInventoryOfTheDayBefore));
     }
 

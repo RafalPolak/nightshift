@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
+/** What was paid for a sales line, and the tax in it. */
 class SalesLineMapperTest {
 
     private static final RunContext STORE = new RunContext(BusinessDate.of("2026-12-17"), "0001");

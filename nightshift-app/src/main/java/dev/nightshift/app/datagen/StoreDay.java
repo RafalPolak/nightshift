@@ -89,6 +89,7 @@ final class StoreDay {
         }
     }
 
+    /** Corrections of the stock have the sign that belongs to their reason. */
     private int adjustment(AdjustmentReason reason) {
         return switch (reason) {
             case NONE -> 0;
@@ -98,6 +99,7 @@ final class StoreDay {
         };
     }
 
+    /** One customer at one till. Of 100 transactions, about 96 are sales, 3 returns and 1 is voided. */
     private void addTransaction(int number, int minute) {
         String register = "R" + twoDigits(1 + random.nextInt(REGISTERS));
         String cashier = "C" + store.storeId().substring(2) + twoDigits(1 + random.nextInt(8));

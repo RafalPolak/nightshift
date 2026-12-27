@@ -15,6 +15,7 @@ public final class BlueprintJobFactory {
         this.steps = new StepAssembler(platform, conventions);
     }
 
+    /** Builds a job whose steps run one after the other. Each one starts only when the one before was successful. */
     public Job create(JobBlueprint blueprint) {
         SimpleJobBuilder job = conventions
                 .job(blueprint.name(), blueprint.description())

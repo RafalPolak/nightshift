@@ -14,6 +14,7 @@ class TaxRates {
 
     private final Map<TaxCode, BigDecimal> rates = new EnumMap<>(TaxCode.class);
 
+    /** Reads the rates once, at startup. */
     TaxRates(JdbcClient jdbc) {
         jdbc.sql("SELECT tax_code, rate FROM central.tax_code").query(resultSet -> {
             rates.put(TaxCode.valueOf(resultSet.getString("tax_code")), resultSet.getBigDecimal("rate"));

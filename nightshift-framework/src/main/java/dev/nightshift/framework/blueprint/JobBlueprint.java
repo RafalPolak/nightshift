@@ -21,6 +21,7 @@ public record JobBlueprint(String name, String description, List<StepBlueprint> 
         }
     }
 
+    /** The same with the steps listed one by one. */
     public JobBlueprint(String name, String description, StepBlueprint... steps) {
         this(name, description, List.of(steps));
     }

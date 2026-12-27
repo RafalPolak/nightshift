@@ -10,5 +10,6 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface Width {
 
+    /** At least 1. Values are padded when written, and stripped when read. */
     int value();
 }

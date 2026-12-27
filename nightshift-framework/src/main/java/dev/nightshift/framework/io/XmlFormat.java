@@ -16,6 +16,10 @@ import org.springframework.oxm.Unmarshaller;
 import org.springframework.oxm.UnmarshallingFailureException;
 import org.springframework.util.xml.StaxUtils;
 
+/**
+ * Repeated elements, read one by one. Spring Batch's reader does not process document types or external entities, so a file
+ * cannot make the application read other files (XXE).
+ */
 record XmlFormat(String element) implements FileFormat {
 
     @Override
@@ -28,6 +32,7 @@ record XmlFormat(String element) implements FileFormat {
                 reader, (position, fields) -> new RawRecord(position, text(fields), () -> fields));
     }
 
+    /** The original text is gone after parsing, so rejects show the fields instead. */
     private static String text(Map<String, @Nullable String> fields) {
         return fields.entrySet().stream().map(Map.Entry::toString).collect(Collectors.joining("; "));
     }

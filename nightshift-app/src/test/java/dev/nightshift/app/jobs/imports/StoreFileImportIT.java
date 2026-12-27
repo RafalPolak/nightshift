@@ -24,6 +24,7 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 
+/** The three imports of store files, checked against a second calculation in SQL. */
 @IntegrationTest
 class StoreFileImportIT {
 

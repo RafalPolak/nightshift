@@ -21,6 +21,7 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.beans.factory.annotation.Autowired;
 
+/** Stores, products and opening stock from headquarters. */
 @IntegrationTest
 class MasterDataIT {
 
@@ -103,7 +104,8 @@ class MasterDataIT {
         append(
                 FileType.PRODUCTS,
                 "GRO-0099,Free Sample,Grocery,SUP-0001,1.00,0.00,REDUCED,10,true\n"
-                        + "GRO-0098,Gold Bar,Grocery,SUP-0001,1.00,2.00,LUXURY,10,true\n");
+                        + "GRO-0098,Gold Bar,Grocery,SUP-0001,1.00,2.00,LUXURY,10,true\n"
+                        + "GRO-0097,Loose Tea,Grocery,SUP-0001,0.125,2.00,REDUCED,10,true\n");
         append(FileType.OPENING_STOCK, "0099,GRO-0001,5\n");
 
         JobExecution execution = scenario.run(JOB, DAY_1);
@@ -115,6 +117,7 @@ class MasterDataIT {
                         "openingStock 722 CONSTRAINT_VIOLATION",
                         "products 122 INVALID_RETAIL_PRICE",
                         "products 123 INVALID_TAX_CODE",
+                        "products 124 INVALID_UNIT_COST",
                         "stores 8 INVALID_STORE_ID",
                         "stores 9 INVALID_TIMEZONE");
         assertThat(scenario.query("SELECT message FROM ops.reject_record WHERE reason = 'INVALID_STORE_ID'"))

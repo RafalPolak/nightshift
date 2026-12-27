@@ -10,6 +10,7 @@ import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
+/** Rules that the compiler cannot check: what may depend on what, and what the framework must not use. */
 class ArchitectureTest {
 
     private final JavaClasses classes = new ClassFileImporter()

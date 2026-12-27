@@ -18,6 +18,7 @@ public enum BusinessDayStatus {
     CLOSED,
     CLOSED_WITH_EXCEPTIONS;
 
+    /** Whether the day is done, with or without exceptions. */
     public boolean isClosed() {
         return this == CLOSED || this == CLOSED_WITH_EXCEPTIONS;
     }

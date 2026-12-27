@@ -65,13 +65,17 @@ public final class FailureReasons {
                         .orElse(null);
     }
 
+    /** Nothing for a step without a reason, for example one that only contains others. */
     private static Stream<String> named(String name, StepExecution step) {
         return Stream.ofNullable(recordedIn(step.getExitStatus().getExitDescription()))
                 .map(reason -> name + ": " + reason);
     }
 
-    /** The innermost cause says the most. Its type is left out when the message was written to be read by people. */
-    private static String of(Throwable failure) {
+    /**
+     * The first line of the innermost cause, which says the most. Its type is left out when the message was written to be
+     * read by people.
+     */
+    public static String of(Throwable failure) {
         Throwable cause = NestedExceptionUtils.getMostSpecificCause(failure);
         String type = cause.getClass().getSimpleName();
         String message = recordedIn(cause.getMessage());

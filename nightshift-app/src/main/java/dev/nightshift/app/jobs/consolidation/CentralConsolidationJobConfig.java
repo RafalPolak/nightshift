@@ -41,6 +41,10 @@ class CentralConsolidationJobConfig {
 
     static final String JOB = "centralConsolidationJob";
 
+    /**
+     * Adds up the lines of a day by store, article and tax code. Returns are stored as negative quantities and counted
+     * as positive ones here.
+     */
     private static final String INSERT_SALES_FACTS = """
             INSERT INTO central.daily_sales_fact (business_date, store_id, sku, tax_code, quantity_sold,
                                                   quantity_returned, gross_amount, tax_amount)
@@ -75,6 +79,10 @@ class CentralConsolidationJobConfig {
              JOIN ops.store_day_status d USING (store_id)
              WHERE d.business_date = :businessDate) AS movement""";
 
+    /**
+     * The figures of every expected store, also of one without sales. The average basket looks at sales only; the
+     * return rate is the share of the sold amount that was given back.
+     */
     private static final String INSERT_SUMMARIES = """
             INSERT INTO central.store_day_summary (business_date, store_id, gross_amount, tax_amount, transaction_count,
                                                    average_basket, return_rate, shrinkage_value, discrepancy_count)
@@ -152,10 +160,11 @@ class CentralConsolidationJobConfig {
                 .build();
     }
 
+    /** Written by hand because it reads pages from the database, which no blueprint does. */
     private Step updateStockPositions(StepExecution execution, RunContext run) {
         return new StepBuilder(execution.getStepName(), jobRepository)
                 .<StockMovement, StockPosition>chunk(chunkSize).transactionManager(transactionManager).stream(
-                                jobs.conventions().onFirstStart(() -> POSITIONS.clear(jdbc, run)))
+                                jobs.conventions().onFirstStart("stock movements", () -> POSITIONS.clear(jdbc, run)))
                         .reader(stockMovements(run))
                         .processor(movement -> movement.close(run.businessDate()))
                         .writer(chunk -> POSITIONS.write(jdbc, chunk.getItems()))

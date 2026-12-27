@@ -36,6 +36,7 @@ public final class JobCommand {
 
     private JobCommand() {}
 
+    /** Whether the arguments ask for a single job instead of the server. */
     public static boolean handles(String... args) {
         return args.length > 0 && (args[0].equals("run") || args[0].equals("restart"));
     }
@@ -70,6 +71,7 @@ public final class JobCommand {
         }
     }
 
+    /** Understands the request before the application starts, so that a typing error is reported at once. */
     private static Function<JobRunner, JobExecution> parse(List<String> words, boolean rerun) {
         if (words.getFirst().equals("run") && words.size() == 3) {
             BusinessDate date = BusinessDate.of(words.get(2));

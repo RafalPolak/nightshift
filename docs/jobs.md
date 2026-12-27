@@ -23,9 +23,9 @@ docker compose run --rm nightshift run salesReconciliationJob 2026-12-17 --rerun
   | `FAILED` | The reason is in the execution's steps and in the log. A start with the same date continues |
 
 - **Rejected records** go to the table `ops.reject_record` with file, position, reason and original text. An import fails
-  when a file has more than 100 of them.
+  when a file has more than 100 of them. Those of earlier attempts count as well, so continuing the import does not help.
 - **Running twice is safe.** Each job replaces what it has written for the date before.
-- **One summary line** in the log per step and job, with duration and counts.
+- **Two lines in the log** per step and job: one at the start, and a summary with duration and counts at the end.
 
 ## Reference
 
@@ -39,11 +39,13 @@ Defined in [`MasterDataJobs`](../nightshift-app/src/main/java/dev/nightshift/app
 | Reads | `hq/STORES_*.csv`, `hq/PRODUCTS_*.csv`, `hq/OPENING_STOCK_*.csv` (only on the first day) |
 | Writes | `central.store`, `central.product`, `central.stock_position` |
 | Steps | `stores` → `products` → `deactivateMissingProducts` → `openingStock` |
+| Rejects | invalid ids, tax codes, time zones and prices, also prices with more than two decimals |
 | Good to know | An old date never replaces newer master data. Products that are no longer listed become inactive; stores do so only when headquarters says it |
 
 ### 2. storeFileIntakeJob
 
-Checks what the stores have delivered: is every file there, unchanged, readable and of the announced length?
+Checks what the stores have delivered: is every file there, announced with the right type, unchanged, readable and of the
+announced length?
 Defined in [`StoreFileIntakeJobConfig`](../nightshift-app/src/main/java/dev/nightshift/app/jobs/intake/StoreFileIntakeJobConfig.java), a class of its own.
 
 | | |
@@ -65,6 +67,7 @@ Defined in [`StoreFileImportJobs`](../nightshift-app/src/main/java/dev/nightshif
 | Writes | `staging.sales_line`, `staging.inventory_count`, `staging.tender` |
 | Steps | `load`, with one partition per store → `markProcessed` |
 | Fails when | a file has too many unusable records, or is not the one that was approved. The other stores are imported nevertheless |
+| Rejects | malformed lines, unknown products, invalid values, repeated records, and takings with more than two decimals |
 | Good to know | A restart continues each file after its last saved records |
 
 ### 6. salesReconciliationJob

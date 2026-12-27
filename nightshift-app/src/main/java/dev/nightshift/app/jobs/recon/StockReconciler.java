@@ -24,6 +24,7 @@ final class StockReconciler implements Reconciler<Key, BookStock, Count, Discrep
         }
     }
 
+    /** A counted article, and what was received and corrected on that day. */
     record Count(String storeId, String sku, int countedQty, int receivedQty, int adjustmentQty, BigDecimal unitCost) {
 
         Key key() {
@@ -31,6 +32,7 @@ final class StockReconciler implements Reconciler<Key, BookStock, Count, Discrep
         }
     }
 
+    /** An article in a store. */
     record Key(String storeId, String sku) implements Comparable<Key> {
 
         private static final Comparator<Key> ORDER =

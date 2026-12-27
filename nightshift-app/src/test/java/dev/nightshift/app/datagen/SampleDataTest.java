@@ -162,8 +162,7 @@ class SampleDataTest {
         assertThatThrownBy(() -> SampleDataOptions.parse(option)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    // ---- the audit
-    // ---------------------------------------------------------------------------------------------------
+    // ---- the audit ----
 
     /** Checks all files of a day and returns what is wrong. Updates the stock to the counted quantities. */
     private List<String> audit(Path root, BusinessDate date, Map<String, Integer> stock) throws Exception {

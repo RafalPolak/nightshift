@@ -14,6 +14,7 @@ final class ExhaustionReader<T> implements ItemStreamReader<T> {
         this.delegate = delegate;
     }
 
+    /** Whether the reader has reported its end. After an exactly full last chunk, that takes one more read. */
     boolean isExhausted() {
         return exhausted;
     }

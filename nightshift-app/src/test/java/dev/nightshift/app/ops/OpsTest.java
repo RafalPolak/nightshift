@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+/** The schedule and the command line, without running a job. */
 class OpsTest {
 
     private final JobRunner runner = mock();
@@ -28,7 +29,7 @@ class OpsTest {
     private NightlySchedule scheduleAt(String now) {
         NightshiftProperties properties = mock();
         when(properties.zone()).thenReturn(ZoneId.of("Europe/Berlin"));
-        return new NightlySchedule(runner, Clock.fixed(Instant.parse(now), ZoneOffset.UTC), properties);
+        return new NightlySchedule(runner, Clock.fixed(Instant.parse(now), ZoneOffset.UTC), properties, "0 30 2 * * *");
     }
 
     @ParameterizedTest

@@ -20,6 +20,7 @@ public final class JsonDocuments {
         return MAPPER.readValue(file, type);
     }
 
+    /** Indented by two spaces, with a line feed at the end. Fields keep the order in which they are declared. */
     public static String write(Object document) {
         DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
         DefaultPrettyPrinter printer =

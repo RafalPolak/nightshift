@@ -6,6 +6,8 @@ import dev.nightshift.app.files.OutboxLayout;
 import dev.nightshift.app.files.Quarantine;
 import java.io.IOException;
 import java.nio.file.Files;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -13,12 +15,17 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class FilesConfiguration {
 
+    private static final Logger log = LoggerFactory.getLogger(FilesConfiguration.class);
+
     /**
      * Creates the inbox if necessary, so that there is a place to put files. A data directory that cannot be written to
      * is noticed here and not in the middle of the night.
      */
     FilesConfiguration(NightshiftProperties properties) throws IOException {
         Files.createDirectories(properties.dataDirectory().resolve("inbox"));
+        log.info(
+                "Files are kept in {}",
+                properties.dataDirectory().toAbsolutePath().normalize());
     }
 
     @Bean

@@ -7,6 +7,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class Housekeeping implements Task {
+
+    private static final Logger log = LoggerFactory.getLogger(Housekeeping.class);
 
     private static final List<String> STAGING_TABLES =
             List.of("staging.sales_line", "staging.inventory_count", "staging.tender");
@@ -44,12 +48,17 @@ class Housekeeping implements Task {
         this.settings = properties.housekeeping();
     }
 
+    /**
+     * Staging is counted from the business date and metadata from today. Repeating an old day therefore keeps the imported
+     * records of the days around it.
+     */
     @Override
     public long run(RunContext context) {
         return purgeStaging(context.businessDate().value().minusDays(settings.stagingRetentionDays()))
                 + purgeMetadata(LocalDateTime.now(clock).minusDays(settings.metadataRetentionDays()));
     }
 
+    /** The archive still has the files, so a purged day can be imported again. */
     private long purgeStaging(LocalDate oldestToKeep) {
         long rows = 0;
         for (String table : STAGING_TABLES) {
@@ -57,9 +66,13 @@ class Housekeeping implements Task {
                     .param("oldest", oldestToKeep)
                     .update();
         }
+        if (rows > 0) {
+            log.info("Removed {} imported records of business days before {}", rows, oldestToKeep);
+        }
         return rows;
     }
 
+    /** Whole job instances only: a run whose history is incomplete could neither be continued nor recognised. */
     private long purgeMetadata(LocalDateTime cutoff) {
         List<Long> instances =
                 jdbc.sql("""
@@ -72,6 +85,7 @@ class Housekeeping implements Task {
         for (String deletion : METADATA_DELETIONS) {
             rows += jdbc.sql(deletion).param("instances", instances).update();
         }
+        log.info("Removed the history of {} runs that ended before {}", instances.size(), cutoff.toLocalDate());
         return rows;
     }
 }

@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -30,12 +31,23 @@ class NightlySchedule {
     private final Clock clock;
     private final ZoneId zone;
 
-    NightlySchedule(JobRunner runner, Clock clock, NightshiftProperties properties) {
+    /** Logs the schedule, so that a wrong setting is noticed at startup and not the next morning. */
+    NightlySchedule(
+            JobRunner runner,
+            Clock clock,
+            NightshiftProperties properties,
+            @Value("${nightshift.schedule.end-of-day-cron}") String cron) {
         this.runner = runner;
         this.clock = clock;
         this.zone = properties.zone();
+        if (cron.equals(Scheduled.CRON_DISABLED)) {
+            log.info("There is no schedule, jobs run only on request");
+        } else {
+            log.info("The end-of-day job is scheduled for '{}' in {}", cron, zone);
+        }
     }
 
+    /** A refusal is normal here: the day is already closed, or somebody has started a job by hand. */
     @Scheduled(cron = "${nightshift.schedule.end-of-day-cron}", zone = "${nightshift.zone}")
     void closeYesterday() {
         BusinessDate yesterday =

@@ -12,6 +12,7 @@ public final class JdbcRejectSink implements RejectSink {
     private final String table;
     private final TableWrite<RejectedRecord> write;
 
+    /** @param table needs a unique index on the columns that identify a position in a file, see the upsert below */
     public JdbcRejectSink(NamedParameterJdbcOperations jdbc, String table) {
         this.jdbc = jdbc;
         this.table = table;

@@ -21,6 +21,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.transaction.annotation.Transactional;
 
+/** The database schema fits the code and the version of Spring Batch. */
 @IntegrationTest
 class MigrationIT {
 

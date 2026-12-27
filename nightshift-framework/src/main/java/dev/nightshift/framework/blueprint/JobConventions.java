@@ -1,5 +1,6 @@
 package dev.nightshift.framework.blueprint;
 
+import dev.nightshift.framework.observability.JobOutcome;
 import dev.nightshift.framework.observability.JobOutcomeListener;
 import dev.nightshift.framework.observability.LogContextJobListener;
 import dev.nightshift.framework.observability.RejectTally;
@@ -58,7 +59,8 @@ public final class JobConventions {
         if (descriptions.putIfAbsent(name, description) != null) {
             throw new IllegalArgumentException("There is already a job named " + name);
         }
-        return new JobBuilder(StepBlueprint.requireValidName(name), platform.jobRepository())
+        return new JobBuilder(
+                        StepBlueprint.requireValidName(name), JobOutcome.savedWithTheEnd(platform.jobRepository()))
                 .validator(new BusinessDateParametersValidator())
                 .observationRegistry(platform.observations())
                 // Spring Batch calls afterJob in reverse order: the summary still has its logging context.
@@ -107,6 +109,7 @@ public final class JobConventions {
         });
     }
 
+    /** When the first attempt of this run was started. Restarts belong to the same run. */
     private LocalDateTime firstStart(JobExecution execution) {
         return platform.jobRepository().getJobExecutions(execution.getJobInstance()).stream()
                 .map(JobExecution::getCreateTime)
@@ -145,10 +148,12 @@ public final class JobConventions {
     /**
      * Runs an action in a transaction when a step starts from the beginning, but not when it continues after a failure.
      * To be registered as a stream of a chunk-oriented step, for example to remove what an earlier run has written.
+     *
+     * @param input what the step reads, for the log
      */
-    public ItemStream onFirstStart(Runnable action) {
+    public ItemStream onFirstStart(String input, Runnable action) {
         TransactionTemplate transaction = new TransactionTemplate(platform.transactionManager());
-        return new FirstStart(() -> "started", () -> transaction.executeWithoutResult(status -> action.run()));
+        return new FirstStart(input, () -> "started", () -> transaction.executeWithoutResult(status -> action.run()));
     }
 
     /**
@@ -159,10 +164,12 @@ public final class JobConventions {
         return new RepeatableStep(step);
     }
 
+    /** Shared by all jobs; the counts of each execution are kept apart. */
     RejectTally rejects() {
         return rejects;
     }
 
+    /** A step that fails with the given cause, so that the failure is recorded like any other. */
     Step failing(String name, RuntimeException cause) {
         return new StepBuilder(name, platform.jobRepository())
                 .tasklet(
@@ -174,6 +181,7 @@ public final class JobConventions {
                 .build();
     }
 
+    /** A step for the case that there is nothing to do. */
     Step noop(String name) {
         return ended(name, ExitStatus.NOOP);
     }

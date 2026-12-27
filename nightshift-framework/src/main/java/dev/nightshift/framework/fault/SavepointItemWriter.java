@@ -40,6 +40,7 @@ public final class SavepointItemWriter<T> implements ItemWriter<T> {
         }
     }
 
+    /** Carries a checked exception through the transaction template, which allows unchecked ones only. */
     private static final class CheckedFailure extends RuntimeException {
 
         private final Exception original;

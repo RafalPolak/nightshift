@@ -52,6 +52,7 @@ final class ImportProcessor<I extends Record, O> implements ItemProcessor<RawRec
         }
     }
 
+    /** For example {@code quantity '-2' must be greater than 0}. */
     private static String describe(ConstraintViolation<?> violation) {
         return violation.getPropertyPath() + " '" + violation.getInvalidValue() + "' " + violation.getMessage();
     }

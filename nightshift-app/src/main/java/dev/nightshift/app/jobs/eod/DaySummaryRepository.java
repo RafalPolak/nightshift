@@ -16,6 +16,7 @@ class DaySummaryRepository {
         this.jdbc = jdbc;
     }
 
+    /** Requires that the day has been posted. */
     DaySummary summarize(BusinessDate date) {
         List<StoreResult> stores = jdbc.sql("""
                         SELECT d.store_id, s.name, d.status AS delivery, d.note AS delivery_note,

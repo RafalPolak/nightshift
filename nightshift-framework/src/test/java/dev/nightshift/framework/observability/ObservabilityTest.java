@@ -25,9 +25,11 @@ import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.job.JobInstance;
+import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.infrastructure.item.ItemStreamException;
 
+/** What appears in the log, and the outcome of jobs and steps. */
 class ObservabilityTest {
 
     private final RejectTally rejects = new RejectTally();
@@ -68,6 +70,26 @@ class ObservabilityTest {
     }
 
     @Test
+    void theFirstLineTellsWhatRunsForWhichDateAndWhoStartedIt() {
+        JobExecution plain = job(42, "importJob", BatchStatus.STARTING);
+        JobExecution rerun = new JobExecution(
+                43,
+                new JobInstance(2, "importJob"),
+                new JobParametersBuilder(RunParameters.rerun(BusinessDate.of("2026-12-17"), 2))
+                        .addString("startedBy", "api", false)
+                        .toJobParameters());
+
+        outcome.beforeJob(plain);
+        outcome.beforeJob(rerun);
+
+        assertThat(logged.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .containsExactly(
+                        "importJob started [exec=42 date=2026-12-17]",
+                        "importJob started [exec=43 date=2026-12-17] {rerun=2, startedBy=api}");
+    }
+
+    @Test
     void summaryAddsUpStepsButNotTheirPartitions() {
         JobExecution job = job(42, "importJob", BatchStatus.COMPLETED);
         step(job, "importJob.load", "COMPLETED_WITH_SKIPS", 5412, 12);
@@ -77,6 +99,7 @@ class ObservabilityTest {
         rejects.add(42, "INVALID_PRICE");
         rejects.add(42, "INVALID_PRICE");
 
+        JobOutcome.applyTo(job);
         outcome.afterJob(job);
 
         assertThat(logged.list).singleElement().satisfies(event -> {
@@ -101,7 +124,7 @@ class ObservabilityTest {
         step(job, "importJob.one", first, 1, 0);
         step(job, "importJob.two", second, 1, 0);
 
-        outcome.afterJob(job);
+        JobOutcome.applyTo(job);
 
         assertThat(job.getExitStatus().getExitCode()).isEqualTo(expected);
     }
@@ -112,6 +135,7 @@ class ObservabilityTest {
         job.setExitStatus(ExitStatus.FAILED);
         job.setEndTime(null);
 
+        JobOutcome.applyTo(job);
         outcome.afterJob(job);
 
         assertThat(job.getExitStatus()).isEqualTo(ExitStatus.FAILED);
@@ -178,6 +202,7 @@ class ObservabilityTest {
         job.setExitStatus(ExitStatus.NOOP);
         job.setStartTime(null);
 
+        JobOutcome.applyTo(job);
         outcome.afterJob(job);
 
         assertThat(job.getExitStatus()).isEqualTo(ExitStatus.NOOP);

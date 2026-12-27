@@ -14,6 +14,11 @@ import org.jspecify.annotations.Nullable;
  */
 record DaySummary(LocalDate businessDate, BusinessDayStatus result, Totals totals, List<StoreResult> stores) {
 
+    /**
+     * Adds up the stores and decides how the day is closed.
+     *
+     * @param masterDataRejects rejected records from headquarters, which belong to no store
+     */
     static DaySummary of(LocalDate date, List<StoreResult> stores, int masterDataRejects) {
         int storesWithProblems = (int) stores.stream()
                 .filter(store -> store.delivery() != StoreDayStatus.VALIDATED)

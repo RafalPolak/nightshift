@@ -4,7 +4,11 @@ import static dev.nightshift.framework.TestPlatform.DAY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import dev.nightshift.framework.TestPlatform;
+import dev.nightshift.framework.fault.RetryLog;
 import dev.nightshift.framework.io.Checksums;
 import dev.nightshift.framework.io.FileFormat;
 import dev.nightshift.framework.io.FileSource;
@@ -22,8 +26,11 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
@@ -33,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.batch.core.BatchStatus;
 import org.springframework.batch.core.job.Job;
@@ -42,6 +50,7 @@ import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobInstanceAlreadyCompleteException;
 import org.springframework.batch.core.step.StepExecution;
 
+/** The import from every side: formats, rejects, limits, restarts, reruns, partitions and database errors. */
 class FileImportIT {
 
     enum Status {
@@ -211,6 +220,43 @@ class FileImportIT {
         assertThat(platform.count("order_line")).isEqualTo(2);
     }
 
+    /** Otherwise a schedule that tries again every hour would let any broken file in, one portion after the other. */
+    @Test
+    void theLimitForRejectsCountsForTheFileAndNotForEachAttempt() throws Exception {
+        platform = new TestPlatform(TestPlatform.settings(2, 2));
+        Path file = write("a.csv", HEADER + "A1,1,1,OPEN\nbad\nA2,1,1,OPEN\nbad\nA3,1,1,OPEN\nbad\nA4,1,1,OPEN\n");
+        Job job = job(FileFormat.csv(), file, MAPPER);
+        assertThat(platform.run(job).getStatus()).isEqualTo(BatchStatus.FAILED);
+
+        JobExecution restarted = platform.run(job);
+
+        assertThat(restarted.getStatus()).isEqualTo(BatchStatus.FAILED);
+        assertThat(FailureReasons.of(restarted)).startsWith("load: More than 2 records are unusable");
+        assertThat(platform.count("order_line")).isEqualTo(2);
+        assertThat(platform.run(job, RunParameters.rerun(DAY, 1)).getStatus())
+                .as("a rerun starts from the beginning, but the file is as bad as before")
+                .isEqualTo(BatchStatus.FAILED);
+    }
+
+    /** When a write fails, Spring Batch rolls the chunk back and processes its records a second time, one by one. */
+    @Test
+    void aRejectIsCountedOnceWhenItsChunkIsRepeated() throws Exception {
+        platform = new TestPlatform(TestPlatform.settings(10, 10));
+        Path file = write("a.csv", HEADER + "A1,1,1,OPEN\nbad\nA1,2,1,OPEN\nA3,1,1,OPEN\n");
+
+        JobExecution execution = platform.run(job(FileFormat.csv(), file, MAPPER));
+
+        assertThat(onlyStep(execution).getSkipCount()).isEqualTo(2);
+        assertThat(platform.count("reject_record")).isEqualTo(2);
+        for (String reason : List.of("MALFORMED_LINE", "DUPLICATE_RECORD")) {
+            assertThat(platform.meters
+                            .counter("nightshift.rejects", "job", "importJob", "key", "a", "reason", reason)
+                            .count())
+                    .as(reason)
+                    .isEqualTo(1);
+        }
+    }
+
     @Test
     void importsOnlyTheContentThatWasApproved() throws Exception {
         Path file = write("a.csv", HEADER + "A1,1,1,OPEN\n");
@@ -312,11 +358,19 @@ class FileImportIT {
                 "CREATE TRIGGER fail_once BEFORE INSERT ON order_line FOR EACH ROW EXECUTE FUNCTION fail_once()");
         Path file = write("a.csv", HEADER + "A1,1,1,OPEN\nA2,1,1,OPEN\nA3,1,1,OPEN\n");
 
-        JobExecution execution = platform.run(job(FileFormat.csv(), file, MAPPER));
+        List<String> warnings = new ArrayList<>();
+        JobExecution execution =
+                logging(RetryLog.class, warnings, () -> platform.run(job(FileFormat.csv(), file, MAPPER)));
 
         assertThat(execution.getExitStatus().getExitCode()).isEqualTo("COMPLETED");
         assertThat(platform.count("order_line")).isEqualTo(3);
         assertThat(onlyStep(execution).getRollbackCount()).isZero();
+        assertThat(warnings)
+                .as("a repetition that succeeds is visible nowhere else")
+                .singleElement()
+                .asString()
+                .startsWith("Repetition 1 after a temporary error: ")
+                .contains("simulated deadlock");
     }
 
     @Test
@@ -430,13 +484,27 @@ class FileImportIT {
         return Files.writeString(directory.resolve(name), content);
     }
 
+    /** Runs something and collects what a class logs in the meantime. */
+    private static <T> T logging(Class<?> source, List<String> messages, Callable<T> action) throws Exception {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        Logger logger = (Logger) LoggerFactory.getLogger(source);
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            return action.call();
+        } finally {
+            logger.detachAppender(appender);
+            appender.list.forEach(event -> messages.add(event.getFormattedMessage()));
+        }
+    }
+
     private static StepExecution onlyStep(JobExecution execution) {
         assertThat(execution.getStepExecutions()).hasSize(1);
         return execution.getStepExecutions().iterator().next();
     }
 
     private static Map<String, Object> row(Object... pairs) {
-        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        Map<String, Object> row = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             row.put((String) pairs[i], pairs[i + 1]);
         }

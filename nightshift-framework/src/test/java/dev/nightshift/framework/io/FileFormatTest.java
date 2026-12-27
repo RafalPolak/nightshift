@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamReader;
 
+/** All input formats, above all with broken, truncated and hostile files. */
 class FileFormatTest {
 
     record Item(@Width(3) String name, @Width(6) BigDecimal price) {}
