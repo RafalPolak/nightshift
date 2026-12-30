@@ -26,7 +26,7 @@ The files are the unchanged output of the generator, and a test makes sure that 
 
 ```powershell
 .\mvnw.cmd -DskipTests package
-java -jar nightshift-app/target/nightshift-app-0.1.0-SNAPSHOT.jar generate --out=sample-data/inbox
+java -jar nightshift-app/target/nightshift-app-1.0.0.jar generate --out=sample-data/inbox
 ```
 
 The same options always produce the same files. For larger data, use for example

@@ -3,7 +3,14 @@
 What is different for people who operate Nightshift or work with its results. The newest changes come first; the history in
 Git has the details.
 
-## 2026-12-27
+Version numbers follow [Semantic Versioning](https://semver.org). From 1.0.0 on, a change that is not compatible needs a new
+first number. This applies to the formats of all files, the paths and answers of the API, the settings, the parameters of the
+jobs and the exit codes of the command line. The classes of `nightshift-framework` are not included, because nothing but
+`nightshift-app` uses them.
+
+## 1.0.0 (2026-12-30)
+
+The first version that is meant for regular use. The entries below compare it with the state before the final review.
 
 ### What to do when updating
 
