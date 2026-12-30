@@ -144,9 +144,10 @@ schedule takes care of the previous day only.
 
 ## Release a file from the quarantine
 
-A file lands in the quarantine when it does not match its manifest. The reason is next to it, in a file that ends with
-`.reason`. Ask the store to send file and manifest again. If the file is right and only the manifest is wrong, you can
-correct the manifest yourself. Do this only if you know why they differ: the checksum is there to notice damaged files.
+A file lands in the quarantine when it cannot be read or does not match its manifest in type, checksum or number of
+records. The reason is next to it, in a file that ends with `.reason`. Ask the store to send file and manifest again. If the
+file is right and only the manifest is wrong, you can correct the manifest yourself. Do this only if you know why they
+differ: the checksum is there to notice damaged files.
 
 This works for CSV files of a closed day. It takes the file from the quarantine and the manifest from the archive:
 
@@ -160,6 +161,7 @@ New-Item -ItemType Directory -Force $inbox | Out-Null
 Copy-Item "runtime\data\quarantine\$date\$store\$file" $inbox
 $manifest = Get-Content "$archive\$store\$manifestName" -Raw | ConvertFrom-Json
 $entry = $manifest.files | Where-Object name -eq $file
+$entry.type = $file.Split('_')[0]
 $entry.sha256 = (Get-FileHash "$inbox\$file").Hash.ToLower()
 $entry.recordCount = @(Import-Csv "$inbox\$file").Count
 $manifest | ConvertTo-Json -Depth 5 | Set-Content "$inbox\$manifestName" -Encoding utf8
@@ -268,7 +270,8 @@ Expand-Archive nightshift-files.zip runtime -Force
 docker compose up -d --wait
 ```
 
-**Before an update,** make a backup. Then get the new version and start it with `docker compose up -d --build --wait`.
+**Before an update,** read what [has changed](../CHANGELOG.md) and make a backup. Then get the new version and start it with
+`docker compose up -d --build --wait`.
 Changes to the database are made at startup.
 
 ## Watch it automatically

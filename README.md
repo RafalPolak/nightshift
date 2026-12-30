@@ -177,6 +177,7 @@ these files, so they always match the code.
 | [Jobs](docs/jobs.md) | What each job reads, writes and checks, and how to add one |
 | [Runbook](docs/runbook.md) | What to do when a day is not closed, a file is late or a computer crashes |
 | [Example data](sample-data/README.md) | The sample files and their planted defects, and how to create larger ones |
+| [Changes](CHANGELOG.md) | What has changed, and what to do when updating |
 | [Plan](docs/PLAN.md) | The original plan with all details |
 
 Decisions: [generic step blueprints](docs/adr/0001-generic-step-blueprints.md),
@@ -185,6 +186,21 @@ Decisions: [generic step blueprints](docs/adr/0001-generic-step-blueprints.md),
 [one job at a time](docs/adr/0004-one-job-at-a-time.md).
 
 ## Troubleshooting
+
+**`required variable NIGHTSHIFT_DB_PASSWORD is missing a value`** from Docker Compose. There is no file `.env` yet, or a
+password is missing in it. There are no default passwords, so let the script create the file with random ones:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\create-env.ps1
+```
+
+If the file exists already, the script leaves it alone. Then add the missing password by hand.
+
+**The application cannot log in to the database** after `.env` was created or changed. The database keeps the password it was
+created with. The runbook says how to [change it](docs/runbook.md#change-a-password).
+
+**The dashboard does not answer right after the start.** Grafana needs longer than the application, on a busy computer a
+minute or more. `docker compose up --wait` does not wait until it is ready.
 
 **`PKIX path building failed` while Maven downloads dependencies.** Antivirus software or a company proxy re-signs
 HTTPS traffic with a root certificate that Windows trusts but the JDK does not know. Let Java use the Windows
