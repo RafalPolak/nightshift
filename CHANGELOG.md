@@ -8,7 +8,7 @@ first number. This applies to the formats of all files, the paths and answers of
 jobs and the exit codes of the command line. The classes of `nightshift-framework` are not included, because nothing but
 `nightshift-app` uses them.
 
-## 1.1.0 (not released yet)
+## 1.1.0 (2026-12-31)
 
 Security updates of libraries and images. Nightshift itself works as before.
 
@@ -18,6 +18,8 @@ Security updates of libraries and images. Nightshift itself works as before.
 - **Adminer**, which the profile `tools` starts, let anyone who could open its login page run code in its container. Docker
   Compose now uses version 6 instead of 5.
 - **The image of the application** is based on a variant of Ubuntu with fewer known vulnerabilities.
+- **The commands for an update** in the [runbook](docs/runbook.md#back-up-and-restore) also get newer images. So far, security
+  fixes in them did not arrive.
 
 ## 1.0.0 (2026-12-30)
 
