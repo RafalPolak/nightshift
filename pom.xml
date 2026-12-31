@@ -46,10 +46,17 @@
     <coverage.branch.minimum>0.90</coverage.branch.minimum>
 
     <archunit.version>1.5.1</archunit.version>
-    <springdoc.version>3.3.0</springdoc.version>
+    <springdoc.version>3.3.1</springdoc.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     <palantir-java-format.version>2.103.0</palantir-java-format.version>
+
+    <!--
+      Security fixes that Spring Boot 4.2.1 does not have yet, such as CVE-2026-142547 in Jackson. Remove both lines when
+      Spring Boot comes with these versions or newer ones.
+    -->
+    <jackson-bom.version>3.1.10</jackson-bom.version>
+    <logback.version>1.6.10</logback.version>
 
     <!-- Filled in by jacoco:prepare-agent; empty when JaCoCo is skipped. -->
     <argLine/>

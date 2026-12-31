@@ -423,7 +423,7 @@ from the end-to-end test's golden files, so they cannot drift from the code.
 
 **`docker/Dockerfile`** (two stages)
 1. Maven builds the application, with a cache for the libraries. Spring Boot's tools split it into layers.
-2. `eclipse-temurin:25-jre` runs it as an unprivileged user, with a health check that needs no extra tools.
+2. `eclipse-temurin:25-jre-noble` runs it as an unprivileged user, with a health check that needs no extra tools.
 
 **`compose.yaml`**
 

@@ -113,7 +113,7 @@ services:
     restart: unless-stopped
 
   adminer:
-    image: adminer:5
+    image: adminer:6
     profiles: [tools]
     environment:
       ADMINER_DEFAULT_SERVER: postgres

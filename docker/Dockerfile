@@ -15,7 +15,7 @@ RUN --mount=type=cache,target=/root/.m2 \
     && mv /extracted/application/nightshift-app-*.jar /extracted/application/nightshift.jar
 
 # ---- run -------------------------------------------------------------------------------------------------------------
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre-noble
 RUN groupadd --gid 10001 nightshift \
     && useradd --uid 10001 --gid nightshift --no-create-home --shell /usr/sbin/nologin nightshift \
     && install -d -o nightshift -g nightshift /data

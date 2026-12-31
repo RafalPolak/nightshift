@@ -271,8 +271,19 @@ docker compose up -d --wait
 ```
 
 **Before an update,** read what [has changed](../CHANGELOG.md) and make a backup. Then get the new version and start it with
-`docker compose up -d --build --wait`.
-Changes to the database are made at startup.
+the newest images:
+
+```powershell
+docker compose pull --ignore-buildable
+docker compose build --pull
+docker compose up -d --wait
+```
+
+If you use Grafana or Adminer, name their profiles in the first and the last command, for example
+`docker compose --profile observability pull --ignore-buildable`. Changes to the database are made at startup.
+
+The first two commands also bring security fixes for Java, the database and the systems they run on. Docker does not look
+for them by itself, so run all three from time to time, even without a new version of Nightshift.
 
 ## Watch it automatically
 
